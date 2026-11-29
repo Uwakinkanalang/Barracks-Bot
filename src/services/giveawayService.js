@@ -423,7 +423,9 @@ export async function checkGiveaways(client) {
 
         if (winners.length > 0) {
           const payoutText = payoutResults.filter(result => result.success).map(result => `<@${result.userId}> received **₱${result.amount.toLocaleString()}** for place #${result.place}.`).join('\n');
-          const winnerAnnouncement = `🎉 Congratulations ${winnerMentions}! You won the **${giveaway.prize || 'giveaway'}**!${payoutText ? `\n\n💰 **bCash paid automatically:**\n${payoutText}` : ''}`;
+          const defaultWinnerAnnouncement = `🎉 Congratulations ${winnerMentions}! You won the **${giveaway.prize || 'giveaway'}**!`;
+          const customWinnerAnnouncement = String(giveaway.winnerAnnouncement || '').replaceAll('{winners}', winnerMentions).replaceAll('{prize}', giveaway.prize || 'giveaway').replaceAll('{host}', `<@${giveaway.hostId}>`);
+          const winnerAnnouncement = `${customWinnerAnnouncement || defaultWinnerAnnouncement}${payoutText ? `\n\n💰 **bCash paid automatically:**\n${payoutText}` : ''}`;
           const winnerPingMsg = await channel.send({ content: winnerAnnouncement });
           giveaway.winnerPingMessageId = winnerPingMsg.id;
           await markGiveawayEnded(client, giveawayId, giveaway);
