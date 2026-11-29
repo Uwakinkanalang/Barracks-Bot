@@ -128,9 +128,9 @@ export default {
             `> **Clan Bonus** · ${hasApprovedClan ? 'Active' : 'Not active'} · +₱${clanBonus.toLocaleString()}`,
             `> **Booster / VIP** · ${hasBoosterRole || hasVipRole ? 'Active' : 'Not active'} · +₱${boosterVipBonus.toLocaleString()}`,
             `> **Daily Streak** · Day ${dailyStreak} · +₱${streakBonus.toLocaleString()}`,
-        ].join('\\n');
+        ].join('\n');
         const messageDescription =
-            `**Total earned: ₱${earned.toLocaleString()}**\\n\\n**Earnings breakdown**\\n${earningsLines}`;
+            `**Total earned: ₱${earned.toLocaleString()}**\n\n**Earnings breakdown**\n${earningsLines}`;
 
         logger.info('[ECONOMY_TRANSACTION] Daily claimed', {
             userId,
