@@ -121,24 +121,18 @@ export default {
             );
         }
 
-        const bonusLines = [
-            `💰 **Base Salary:**`,
-            `🎖️ **Level Bonus (Level ${memberLevel}):**`,
-            `🛡️ **Clan Bonus:**`,
-            `🚀 **Booster/VIP Bonus:**`,
-            `🔥 **Daily Streak (Day ${dailyStreak}):**`,
+        const rewardRows = [
+            ['Base Salary', DAILY_AMOUNT],
+            [`Level Bonus (Level ${memberLevel})`, memberLevel * DAILY_LEVEL_BONUS],
+            ['Clan Bonus (+2,000)', clanBonus],
+            ['Booster/VIP (+5,000)', boosterBonus + vipBonus],
+            [`Daily Streak (Day ${dailyStreak})`, streakBonus],
         ];
-        const bonusAmounts = [
-            DAILY_AMOUNT,
-            memberLevel * DAILY_LEVEL_BONUS,
-            clanBonus,
-            boosterBonus + vipBonus,
-            streakBonus,
-        ];
-        const bonusDisplay = bonusLines.map((label, index) =>
-            `${label.padEnd(35)} +${bonusAmounts[index].toLocaleString().padStart(8)} bCash`
-        ).join('\n');
-        const totalDisplay = `**Total: ${earned.toLocaleString()} bCash!**`;
+        const rewardDisplay = rewardRows.map(([label, amount]) =>
+            `${String(label).padEnd(27)} +${Number(amount).toLocaleString().padStart(8)} bCash`
+        ).join('\\n');
+        const bonusDisplay = `\\`\\`\\`\\n${rewardDisplay}\\n\\`\\`\\`;
+        const totalDisplay = `**TOTAL EARNED: +${earned.toLocaleString()} bCash**`;
 
         logger.info('[ECONOMY_TRANSACTION] Daily claimed', {
             userId,
