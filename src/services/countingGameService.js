@@ -198,10 +198,23 @@ function getStorageKey(guildId) {
   return `${COUNTING_GAME_KEY_PREFIX}${guildId}`;
 }
 
+// This state is checked for every guild message. Keep a short local cache and
+// refresh it on writes to avoid a PostgreSQL round trip for ordinary messages.
+const COUNTING_CACHE_TTL_MS = 5000;
+const countingStateCache = new Map();
+
 export async function getCountingGameConfig(client, guildId) {
+  const key = String(guildId);
+  const cached = countingStateCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) {
+    return normalizeCountingGame(cached.value);
+  }
+
   try {
     const rawState = await client.db.get(getStorageKey(guildId));
-    return normalizeCountingGame(rawState);
+    const normalized = normalizeCountingGame(rawState);
+    countingStateCache.set(key, { value: normalized, expiresAt: Date.now() + COUNTING_CACHE_TTL_MS });
+    return normalizeCountingGame(normalized);
   } catch (error) {
     logger.error('Failed to load counting game config:', { guildId, error });
     return normalizeCountingGame();
@@ -211,6 +224,7 @@ export async function getCountingGameConfig(client, guildId) {
 export async function saveCountingGameConfig(client, guildId, state) {
   const normalized = normalizeCountingGame(state);
   await client.db.set(getStorageKey(guildId), normalized);
+  countingStateCache.set(String(guildId), { value: normalized, expiresAt: Date.now() + COUNTING_CACHE_TTL_MS });
   return normalized;
 }
 
