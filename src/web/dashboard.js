@@ -9,6 +9,7 @@ import { getLevelingConfig, saveLevelingConfig } from '../services/leveling/leve
 import { getCountingGameConfig, saveCountingGameConfig } from '../services/countingGameService.js';
 import { getCommandAccessSnapshot, disableCommand, enableCommand, isProtectedCommand, isCommandEnabledInConfig } from '../services/commandAccessService.js';
 import { getAllBirthdays } from '../services/birthdayService.js';
+import { registerGiveawayDashboardRoutes } from './giveawayDashboard.js';
 
 const SESSION_TTL_SECONDS = 60 * 60 * 12;
 const DASHBOARD_STAFF_KEY = 'dashboard:staff_accounts';
@@ -109,6 +110,7 @@ export function registerDashboardRoutes(app, bot) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return res.status(403).json({ error: 'This staff account is read-only. Ask the dashboard owner for elevated access.' });
     return next();
   });
+  registerGiveawayDashboardRoutes(app, bot);
   app.post('/api/dashboard/guest', async (req, res) => {
     const secret = process.env.DASHBOARD_SESSION_SECRET;
     if (!secret) return res.status(503).json({ error: 'Dashboard guest access is not configured.' });
