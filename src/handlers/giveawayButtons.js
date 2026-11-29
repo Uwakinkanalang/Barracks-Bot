@@ -59,7 +59,9 @@ export const giveawayJoinHandler = {
                     return replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'You cannot enter this giveaway because you have a restricted role.' });
                 }
                 const requiredRoles = giveaway.requiredRoles || [];
-                if (requiredRoles.length && !requiredRoles.some(roleId => memberRoles?.has(roleId))) {
+                const bypassRoles = giveaway.bypassRoles || [];
+                const canBypassRequirements = bypassRoles.some(roleId => memberRoles?.has(roleId));
+                if (requiredRoles.length && !canBypassRequirements && !requiredRoles.some(roleId => memberRoles?.has(roleId))) {
                     return replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'You need one of the required roles to enter this giveaway.' });
                 }
                 const maxParticipants = Number(giveaway.maxParticipants || 0);
