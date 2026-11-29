@@ -7,9 +7,36 @@ import { createError, ErrorTypes, wrapServiceBoundary } from '../../utils/errorH
 
 export { GUILD_CONFIG_DEFAULTS };
 
+// Short-lived in-process cache: command/event handlers often request the same
+// guild config several times during one message or interaction.
+const GUILD_CONFIG_CACHE_TTL_MS = 5000;
+const guildConfigCache = new Map();
+const guildConfigLoads = new Map();
+
+function rememberGuildConfig(guildId, config) {
+    guildConfigCache.set(String(guildId), {
+        value: config,
+        expiresAt: Date.now() + GUILD_CONFIG_CACHE_TTL_MS,
+    });
+    return config;
+}
+
 export const getGuildConfig = wrapServiceBoundary(async function getGuildConfig(client, guildId, context = {}) {
-    const config = await readGuildConfig(client, guildId, context);
-    return normalizeGuildConfig(config, GUILD_CONFIG_DEFAULTS);
+    const key = String(guildId);
+    const cached = guildConfigCache.get(key);
+    if (cached && cached.expiresAt > Date.now()) return cached.value;
+
+    if (guildConfigLoads.has(key)) return guildConfigLoads.get(key);
+    const load = (async () => {
+        const config = await readGuildConfig(client, guildId, context);
+        return rememberGuildConfig(key, normalizeGuildConfig(config, GUILD_CONFIG_DEFAULTS));
+    })();
+    guildConfigLoads.set(key, load);
+    try {
+        return await load;
+    } finally {
+        if (guildConfigLoads.get(key) === load) guildConfigLoads.delete(key);
+    }
 }, {
     service: 'guildConfigService',
     operation: 'getGuildConfig',
@@ -19,7 +46,9 @@ export const getGuildConfig = wrapServiceBoundary(async function getGuildConfig(
 
 export const setGuildConfig = wrapServiceBoundary(async function setGuildConfig(client, guildId, config, context = {}) {
     const normalized = normalizeGuildConfig(config, GUILD_CONFIG_DEFAULTS);
-    return await writeGuildConfig(client, guildId, normalized, context);
+    await writeGuildConfig(client, guildId, normalized, context);
+    rememberGuildConfig(guildId, normalized);
+    return normalized;
 }, {
     service: 'guildConfigService',
     operation: 'setGuildConfig',
@@ -28,10 +57,12 @@ export const setGuildConfig = wrapServiceBoundary(async function setGuildConfig(
 });
 
 export const updateGuildConfig = wrapServiceBoundary(async function updateGuildConfig(client, guildId, updates, context = {}) {
-    const currentConfig = await readGuildConfig(client, guildId, context);
+    const currentConfig = await getGuildConfig(client, guildId, context);
     const merged = { ...currentConfig, ...updates };
     const normalized = normalizeGuildConfig(merged, GUILD_CONFIG_DEFAULTS);
-    return await writeGuildConfig(client, guildId, normalized, context);
+    await writeGuildConfig(client, guildId, normalized, context);
+    rememberGuildConfig(guildId, normalized);
+    return normalized;
 }, {
     service: 'guildConfigService',
     operation: 'updateGuildConfig',
@@ -71,11 +102,13 @@ export const patchGuildConfig = wrapServiceBoundary(async function patchGuildCon
         );
     }
 
-    const currentConfig = await readGuildConfig(client, guildId, context);
+    const currentConfig = await getGuildConfig(client, guildId, context);
     const merged = deepMergeGuildConfig(currentConfig, patch);
     const normalized = normalizeGuildConfig(merged, GUILD_CONFIG_DEFAULTS);
     validateGuildConfigOrThrow(normalized, { guildId, ...context });
-    return await writeGuildConfig(client, guildId, normalized, context);
+    await writeGuildConfig(client, guildId, normalized, context);
+    rememberGuildConfig(guildId, normalized);
+    return normalized;
 }, {
     service: 'guildConfigService',
     operation: 'patchGuildConfig',
