@@ -121,18 +121,16 @@ export default {
             );
         }
 
-        const rewardRows = [
-            ['Base Salary', DAILY_AMOUNT],
-            [`Level Bonus (Level ${memberLevel})`, memberLevel * DAILY_LEVEL_BONUS],
-            ['Clan Bonus (+2,000)', clanBonus],
-            ['Booster/VIP (+5,000)', boosterBonus + vipBonus],
-            [`Daily Streak (Day ${dailyStreak})`, streakBonus],
-        ];
-        const rewardDisplay = rewardRows.map(([label, amount]) =>
-            `${String(label).padEnd(27)} +${Number(amount).toLocaleString().padStart(8)} bCash`
-        ).join('\n');
-        const bonusDisplay = '```\n' + rewardDisplay + '\n```';
-        const totalDisplay = `**TOTAL EARNED: +${earned.toLocaleString()} bCash**`;
+        const boosterVipBonus = boosterBonus + vipBonus;
+        const earningsLines = [
+            `> **Base Pay** · +₱${DAILY_AMOUNT.toLocaleString()}`,
+            `> **Level Bonus** · Level ${memberLevel} · +₱${(memberLevel * DAILY_LEVEL_BONUS).toLocaleString()}`,
+            `> **Clan Bonus** · ${hasApprovedClan ? 'Active' : 'Not active'} · +₱${clanBonus.toLocaleString()}`,
+            `> **Booster / VIP** · ${hasBoosterRole || hasVipRole ? 'Active' : 'Not active'} · +₱${boosterVipBonus.toLocaleString()}`,
+            `> **Daily Streak** · Day ${dailyStreak} · +₱${streakBonus.toLocaleString()}`,
+        ].join('\\n');
+        const messageDescription =
+            `**Total earned: ₱${earned.toLocaleString()}**\\n\\n**Earnings breakdown**\\n${earningsLines}`;
 
         logger.info('[ECONOMY_TRANSACTION] Daily claimed', {
             userId,
@@ -150,11 +148,11 @@ export default {
 
         const embed = successEmbed(
             '✅ Daily Claimed!',
-            `You received **${earned.toLocaleString()} bCash**!\n\n${bonusDisplay}\n\n${totalDisplay}`,
+            messageDescription,
         )
             .addFields({
                 name: 'New bCash Balance',
-                value: `${userData.wallet.toLocaleString()} bCash`,
+                value: `₱${userData.wallet.toLocaleString()}`,
                 inline: true,
             })
             .setFooter({
