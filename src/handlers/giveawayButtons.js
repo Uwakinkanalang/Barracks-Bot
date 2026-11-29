@@ -86,15 +86,11 @@ export const giveawayJoinHandler = {
                     components: [updatedRow]
                 });
 
-                await interaction.reply({
-                    embeds: [
-                        successEmbed(
-                            'Success! You have entered the giveaway! 🎉',
-                            `Good luck! There are now ${participants.length} entry/entries.`
-                        )
-                    ],
-                    flags: MessageFlags.Ephemeral
-                });
+                if (giveaway.entryConfirmation !== false) {
+                    await interaction.reply({ embeds: [successEmbed('Success! You have entered the giveaway! 🎉', `Good luck! There are now ${participants.length} entry/entries.`)], flags: MessageFlags.Ephemeral });
+                } else {
+                    await interaction.deferUpdate();
+                }
             });
         } catch (error) {
             logger.error('Error in giveaway join handler:', error);
