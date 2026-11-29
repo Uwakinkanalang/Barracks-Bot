@@ -397,7 +397,8 @@ export async function checkGiveaways(client) {
         }
 
         const participants = giveaway.participants || [];
-        const winners = selectWinners(participants, giveaway.winnerCount || 1);
+        const eligibleParticipants = participants.length >= Number(giveaway.minParticipants || 0) ? participants : [];
+        const winners = selectWinners(eligibleParticipants, giveaway.winnerCount || 1);
         const payoutResults = await awardGiveawayPrizes(client, guildId, giveaway, winners);
 
         const winnerMentions = winners.length > 0
