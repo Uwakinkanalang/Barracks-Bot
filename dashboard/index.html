@@ -1217,27 +1217,25 @@ $('giveawayReload').addEventListener('click',()=>{const list=$('giveawayItems');
     </div>
     <div class="birthday-preview-wrap"><div class="birthday-preview-label">LIVE PREVIEW</div><div class="birthday-discord-preview"><div class="birthday-preview-embed" id="birthdayEmbedPreview"><div class="birthday-preview-author" id="birthdayPreviewAuthor"></div><div class="birthday-preview-title" id="birthdayPreviewTitle">🎂 Happy Birthday!</div><div class="birthday-preview-description" id="birthdayPreviewDescription">Today we're celebrating <span class="birthday-preview-mention">@Member</span>! Wishing you a wonderful day! 🎉</div><div id="birthdayPreviewFields" class="birthday-preview-fields"></div><img id="birthdayPreviewThumbnail" class="birthday-preview-thumbnail" alt="" hidden><img id="birthdayPreviewImage" class="birthday-preview-image" alt="" hidden><div class="birthday-preview-footer" id="birthdayPreviewFooter">Barracks • Birthday Celebration</div></div></div><p class="birthday-preview-note">Preview uses sample member data. Actual mentions are filled in automatically when birthdays are announced.</p></div>
    </div>
-v>
  </section>
 
  <section class="card birthday-embed-builder" id="birthdayPostDeliveryCard" style="margin:16px 0;padding:20px;background:#292c33;border:1px solid #4b505b;border-radius:14px">
-   <div class="birthday-post-delivery" id="birthdayPostDelivery" style="margin-top:22px;padding-top:18px;border-top:1px solid #4b505b">
+   <div class="birthday-post-delivery" id="birthdayPostDelivery" style="margin:0;padding:0;border:0">
     <div class="birthdays-section-head"><span class="birthdays-section-icon">🚀</span><div><h3>Announce or Schedule</h3><p>Send this birthday embed now or choose a future time.</p></div></div>
     <label class="birthdays-field">Destination channel<select id="birthdayPostChannel"><option value="">Choose a text channel</option></select></label>
-    <div class="birthday-builder-inline"><label class="birthdays-field">Schedule date<input id="birthdayPostDate" type="date"></label><label class="birthdays-field">Schedule time (Manila time)<input id="birthdayPostTime" type="time" value="12:00"></label></div>
+    <div class="birthday-builder-inline" style="margin-top:12px"><label class="birthdays-field">Schedule date<input id="birthdayPostDate" type="date"></label><label class="birthdays-field">Schedule time (Manila time)<input id="birthdayPostTime" type="time" value="12:00"></label></div>
     <div id="birthdayPostStatus" role="status" aria-live="polite" style="margin:10px 0;color:#c0c2ca;font-size:13px">Choose a destination channel.</div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
      <button id="birthdayAnnounceNow" type="button" style="display:inline-flex!important;visibility:visible!important;opacity:1!important;align-items:center;justify-content:center;background:#c6a969;color:#20231f;border:1px solid #dfc784;border-radius:9px;padding:12px 18px;font-weight:800;min-height:44px;cursor:pointer">📣 Announce Now</button>
      <button id="birthdaySchedulePost" type="button" style="display:inline-flex!important;visibility:visible!important;opacity:1!important;align-items:center;justify-content:center;background:#343a43;color:#f4f4f6;border:1px solid #727987;border-radius:9px;padding:12px 18px;font-weight:800;min-height:44px;cursor:pointer">🗓 Schedule a Post</button>
     </div>
-   </di
+   </div>
  </section>
 
  <section class="card birthdays-members-card"><div class="birthdays-list-head"><div class="birthdays-section-head"><span class="birthdays-section-icon">📅</span><div><h3>Member Birthdays</h3><p>All registered birthdays in Barracks, sorted by month and day.</p></div></div><div class="birthdays-list-tools"><input id="birthdayMemberSearch" type="search" placeholder="Search members…" aria-label="Search birthday members"><button id="birthdayListRefresh" type="button">↻ Refresh</button></div></div>
   <div class="birthdays-list-summary" id="birthdayListSummary">Loading member birthdays…</div><div class="birthdays-table-wrap"><table class="birthdays-table"><thead><tr><th>Member</th><th>Birthday</th><th>Year</th></tr></thead><tbody id="birthdayMembersList"><tr><td colspan="3">Loading birthdays…</td></tr></tbody></table></div>
  </section>
-</div>
-</div>
+</section>
 <div id="prefixCommandsPanel" style="display:none;max-width:1200px" class="dashboard-page-container"><div class="card" style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h2 style="font-size:16px;margin:0 0 5px">⌨ Prefix Commands</h2><p class="sub">Manage text commands such as bcash and bmine. These switches do not affect slash commands.</p></div><button class="logout" id="prefixCommandsRefresh" type="button">↻ Refresh</button></div><div id="prefixCommandsSummary" class="notice" style="margin-top:14px">Loading prefix commands…</div></div><div style="display:flex;gap:10px;flex-wrap:wrap;margin:0 0 14px"><input id="prefixCommandsSearch" type="search" placeholder="Search prefix commands…" style="flex:1;min-width:220px"><select id="prefixCommandsCategory" style="min-width:190px"><option value="">All categories</option></select></div><div id="prefixCommandsList" style="display:grid;gap:12px"></div><p id="prefixCommandsStatus" role="status" class="metric-note" style="margin-top:14px"></p></div>
 <div id="slashCommandsPanel" style="display:none;max-width:1200px" class="dashboard-page-container">
  <div class="card" style="margin-bottom:14px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><h2 style="font-size:16px;margin:0 0 5px">/ Slash Commands</h2><p class="sub">Turn Barracks-Bot slash commands on or off for this server. Changes apply to this server only.</p></div><button class="logout" id="slashCommandsRefresh" type="button">↻ Refresh</button></div><div id="slashCommandsSummary" class="notice" style="margin-top:14px">Loading slash commands…</div></div>
@@ -1580,7 +1578,7 @@ v>
     </div>
     <aside class="lvl-announcement-preview">
      <div class="lvl-preview-heading"><span>LIVE PREVIEW</span><small>Discord message appearance</small></div>
-     <div class="lvl-message-preview"><div id="lvlEmbedPreview" class="lvl-discord-preview"><div class="lvl-preview-content" id="lvlPreviewContent"></div><div class="lvl-preview-embed" id="lvlPreviewEmbed"><div class="lvl-preview-main"><div id="lvlPreviewAuthor"></div><div id="lvlPreviewTitle"></div><div id="lvlPreviewDescription"></div><img id="lvlPreviewImage" class="lvl-preview-image" alt="Embed image" hidden><div id="lvlPreviewFooter" class="lvl-preview-footer"><img id="lvlPreviewFooterIcon" alt="Footer icon" hidden><span id="lvlPreviewFooterText"></span></div></div><img id="lvlPreviewThumbnail" alt="Embed thumbnail" hidden></div></div></div></div>
+     <div class="lvl-message-preview"><div id="lvlEmbedPreview" class="lvl-discord-preview"><div class="lvl-preview-content" id="lvlPreviewContent"></div><div class="lvl-preview-embed" id="lvlPreviewEmbed"><div class="lvl-preview-main"><div id="lvlPreviewAuthor"></div><div id="lvlPreviewTitle"></div><div id="lvlPreviewDescription"></div><img id="lvlPreviewImage" class="lvl-preview-image" alt="Embed image" hidden><div id="lvlPreviewFooter" class="lvl-preview-footer"><img id="lvlPreviewFooterIcon" alt="Footer icon" hidden><span id="lvlPreviewFooterText"></span></div></div><img id="lvlPreviewThumbnail" alt="Embed thumbnail" hidden></div></div></div>
     </aside>
    </div>
   </section>
@@ -1617,6 +1615,7 @@ v>
 </div>
  <span id="lvlStatus" role="status" aria-live="polite" hidden></span>
  </div>
+</div>
 </div>
 
 <div id="clanEditModal" class="clan-edit-modal" hidden>
@@ -1710,7 +1709,6 @@ v>
 </div>
 
 
-</div>
 </section>
 </main>
 </div>
@@ -2696,6 +2694,18 @@ const originalNav=window.barracksNavigate;if(originalNav&&!window.__mbRouteWrapp
 @media(max-width:900px){#messageBuilderPanel>div>div[style*="grid-template-columns"]{grid-template-columns:minmax(0,1fr)!important}#messageBuilderPanel .mb-embed-fields>.mb-author-field,#messageBuilderPanel .mb-embed-fields>.mb-title-field{grid-column:1/-1!important}#messageBuilderPanel .mb-footer-grid{grid-template-columns:minmax(0,1fr)!important}}
 #economyPanel{width:100%;max-width:1280px!important;margin:0 auto;padding:2px 0 24px;box-sizing:border-box}#economyPanel .eco-heading{display:flex;justify-content:space-between;align-items:center;gap:18px;flex-wrap:wrap;padding:20px 22px;margin:0 0 14px;border:1px solid #3b4637;border-radius:15px;background:linear-gradient(130deg,#202a20,#222429 68%)}#economyPanel .eco-eyebrow{font-size:10px;letter-spacing:1.5px;font-weight:800;color:#c3f36b;margin-bottom:7px}#economyPanel .eco-heading h1{margin:0;color:#f1f4ed;font-size:clamp(22px,2.5vw,30px);letter-spacing:-.5px}#economyPanel .eco-heading p{margin:7px 0 0;color:#aeb6ad;font-size:12px;line-height:1.55}#economyPanel .eco-refresh{border:1px solid #4a5541;background:#2c3428;color:#d7f2a8;border-radius:9px;padding:10px 14px;font-size:12px;font-weight:750;cursor:pointer}#economyPanel .eco-refresh:hover{background:#37442d}#economyPanel .eco-info-strip{display:flex;align-items:flex-start;gap:9px;margin:0 0 16px;padding:11px 14px;border:1px solid #3a4435;border-radius:10px;background:#242923;color:#bac3b5;font-size:11px;line-height:1.55}#economyPanel .eco-info-icon{color:#c3f36b;font-weight:900}#economyPanel .eco-metrics{gap:12px!important}#economyPanel .eco-metrics>.card{min-width:0;padding:16px 17px;border:1px solid #373b40;border-radius:12px;background:linear-gradient(150deg,#292b30,#24262b);box-shadow:0 5px 16px #00000012}#economyPanel .metric-top{font-size:10px;letter-spacing:.5px;text-transform:uppercase;color:#a8adb7;font-weight:750}#economyPanel .metric{font-size:clamp(20px,2vw,27px);line-height:1.25;font-weight:850;color:#eef2e9;margin-top:8px;overflow-wrap:anywhere}#economyPanel .eco-manage-card,#economyPanel .eco-leaderboard-card{padding:20px;border:1px solid #373b40;border-radius:13px;background:#24262b}#economyPanel .eco-card-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:4px}#economyPanel .eco-card-kicker{font-size:9px;letter-spacing:1.3px;color:#c3f36b;font-weight:850;margin-bottom:6px}#economyPanel .eco-card-heading h2{font-size:17px;color:#f0f2f5;margin:0}#economyPanel .eco-card-heading .sub{margin:6px 0 0;font-size:11px;line-height:1.5;color:#aab0bb}#economyPanel label{display:block;min-width:0;font-size:11px;font-weight:700;color:#d5d9df;line-height:1.5}#economyPanel input,#economyPanel select{box-sizing:border-box;min-width:0;width:100%;height:40px;font:inherit;font-size:12px;color:#f2f4f7;background:#1d1f23;border:1px solid #454951;border-radius:8px;padding:9px 11px;outline:none}#economyPanel input:focus,#economyPanel select:focus{border-color:#9fc65c;box-shadow:0 0 0 3px #c3f36b18}#economyPanel #ecoApply{min-height:40px;cursor:pointer;transition:filter .15s,transform .15s}#economyPanel #ecoApply:hover{filter:brightness(1.07);transform:translateY(-1px)}#economyPanel #ecoApply:disabled{opacity:.6;cursor:wait;transform:none}#economyPanel #ecoStatus{font-size:11px;line-height:1.5;overflow-wrap:anywhere}#economyPanel .eco-leaderboard-card{margin-top:14px}#economyPanel table th{font-size:10px;text-transform:uppercase;letter-spacing:.45px;white-space:nowrap}#economyPanel table td{font-size:11px;white-space:nowrap}#economyPanel table tbody tr:hover{background:#2b2e33}#economyPanel table tbody td:first-child{font-weight:700;color:#e6ebdf!important}#economyPanel table tbody td:last-child{font-weight:850;color:#c3f36b!important}@media(max-width:640px){#economyPanel .eco-heading{padding:16px}#economyPanel .eco-manage-card,#economyPanel .eco-leaderboard-card{padding:14px}#economyPanel .eco-heading .eco-refresh{width:100%}#economyPanel .eco-metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important}#economyPanel .metric{font-size:19px}}
 #economyPanel{margin-top:0!important;padding-top:0!important}
+/* Economy compact layout: the panel has its own hero, so the generic route header is hidden and spacing is tightened. */
+html[data-barracks-route="economy"] #routePageHeader{display:none!important}
+#economyPanel{padding-bottom:12px}
+#economyPanel .eco-heading{padding:14px 18px;margin-bottom:10px}
+#economyPanel .eco-heading h1{margin:2px 0 4px;font-size:26px}
+#economyPanel .eco-heading p{margin:0}
+#economyPanel .eco-info-strip{margin:0 0 10px;padding:8px 14px}
+#economyPanel .eco-metrics{gap:10px!important;margin-bottom:10px!important}
+#economyPanel .eco-metrics .card{padding:12px 16px;min-height:0}
+#economyPanel .eco-metrics .metric{margin:4px 0 0;font-size:24px}
+#economyPanel .eco-manage-card,#economyPanel .eco-leaderboard-card{padding:16px 18px;margin-bottom:10px!important}
+@media(max-width:720px){#economyPanel .eco-heading{flex-direction:column;align-items:flex-start}#economyPanel .eco-refresh{width:100%}}
 </style><script id="mbRecurringManagerScript">
 (()=>{const panel=document.getElementById('messageBuilderPanel'),results=document.getElementById('mbSendResults');if(!panel||!results||document.getElementById('mbRecurringManager'))return;
 results.insertAdjacentHTML('afterend',`<section id="mbRecurringManager" class="card" style="background:#34353c;border-color:#484950;margin-top:14px"><div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap"><div><div class="eyebrow">Message management</div><h2 style="font-size:16px;margin:4px 0">Recurring Messages</h2><p class="sub" style="margin:0">View, edit, pause, or cancel your recurring announcements.</p></div><button type="button" id="mbRecurringRefresh" class="logout">Refresh</button></div><div id="mbRecurringList" style="display:grid;gap:10px;margin-top:14px"><p class="sub">Loading recurring messages…</p></div><div id="mbRecurringStatus" role="status" class="mb-draft-status"></div></section>`);
