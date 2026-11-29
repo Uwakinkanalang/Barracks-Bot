@@ -52,7 +52,8 @@ export const giveawayJoinHandler = {
 
                 const participants = giveaway.participants || [];
                 const userId = interaction.user.id;
-                const memberRoles = interaction.member?.roles?.cache;
+                const member = interaction.member?.roles?.cache ? interaction.member : await interaction.guild?.members?.fetch(userId).catch(() => null);
+                const memberRoles = member?.roles?.cache;
                 const blockedRoles = giveaway.blockedRoles || [];
                 if (blockedRoles.some(roleId => memberRoles?.has(roleId))) {
                     return replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'You cannot enter this giveaway because you have a restricted role.' });
