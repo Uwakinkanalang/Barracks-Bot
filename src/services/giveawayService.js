@@ -142,7 +142,7 @@ export function createGiveawayEmbed(giveaway, status, winners = []) {
         const embed = new EmbedBuilder()
             .setTitle(`${statusEmoji} ${giveaway.prize}`)
             .setDescription('React with the button below to enter!')
-            .setColor(giveaway.embedColor && /^#[0-9a-fA-F]{6}$/.test(giveaway.embedColor) && !isEnded ? Number.parseInt(giveaway.embedColor.slice(1),16) : color)
+            .setColor((isEnded ? giveaway.endEmbedColor : giveaway.embedColor) && /^#[0-9a-fA-F]{6}$/.test(isEnded ? giveaway.endEmbedColor : giveaway.embedColor) ? Number.parseInt((isEnded ? giveaway.endEmbedColor : giveaway.embedColor).slice(1),16) : color)
             .addFields(
                 { name: '👤 Hosted by', value: `<@${giveaway.hostId}>`, inline: true },
                 { name: '🏆 Winners', value: giveaway.winnerCount.toString(), inline: true },
