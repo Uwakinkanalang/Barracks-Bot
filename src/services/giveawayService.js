@@ -142,7 +142,7 @@ export function createGiveawayEmbed(giveaway, status, winners = []) {
         const embed = new EmbedBuilder()
             .setTitle(`${statusEmoji} ${giveaway.prize}`)
             .setDescription('React with the button below to enter!')
-            .setColor(color)
+            .setColor(giveaway.embedColor && /^#[0-9a-fA-F]{6}$/.test(giveaway.embedColor) && !isEnded ? Number.parseInt(giveaway.embedColor.slice(1),16) : color)
             .addFields(
                 { name: '👤 Hosted by', value: `<@${giveaway.hostId}>`, inline: true },
                 { name: '🏆 Winners', value: giveaway.winnerCount.toString(), inline: true },
@@ -164,6 +164,8 @@ export function createGiveawayEmbed(giveaway, status, winners = []) {
             embed.addFields({ name: '⏰ Ends', value: `<t:${Math.floor(endTime / 1000)}:R>`, inline: false });
         }
 
+        if (giveaway.imageUrl) embed.setImage(giveaway.imageUrl);
+        if (giveaway.thumbnailUrl) embed.setThumbnail(giveaway.thumbnailUrl);
         embed.setTimestamp();
         
         return embed;
@@ -254,7 +256,8 @@ export function selectWinners(participants, winnerCount) {
             'Failed to select winners',
             ErrorTypes.UNKNOWN,
             'An error occurred while selecting winners.',
-            { error: error.message, participantCount: participants.length }
+            { error: error.message, participantCount: participants.length,
+            belowMinimum: participants.length < Number(giveaway.minParticipants || 0) }
         );
     }
 }
@@ -320,7 +323,8 @@ export async function endGiveaway(client, giveaway, guildId, endedBy) {
         }
 
         const participants = giveaway.participants || [];
-        const winners = selectWinners(participants, giveaway.winnerCount || 1);
+        const eligible = participants.length >= Number(giveaway.minParticipants || 0) ? participants : [];
+        const winners = selectWinners(eligible, giveaway.winnerCount || 1);
 
         const updatedGiveaway = {
             ...giveaway,
