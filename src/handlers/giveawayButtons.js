@@ -52,6 +52,19 @@ export const giveawayJoinHandler = {
 
                 const participants = giveaway.participants || [];
                 const userId = interaction.user.id;
+                const memberRoles = interaction.member?.roles?.cache;
+                const blockedRoles = giveaway.blockedRoles || [];
+                if (blockedRoles.some(roleId => memberRoles?.has(roleId))) {
+                    return replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'You cannot enter this giveaway because you have a restricted role.' });
+                }
+                const requiredRoles = giveaway.requiredRoles || [];
+                if (requiredRoles.length && !requiredRoles.some(roleId => memberRoles?.has(roleId))) {
+                    return replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'You need one of the required roles to enter this giveaway.' });
+                }
+                const maxParticipants = Number(giveaway.maxParticipants || 0);
+                if (maxParticipants && participants.length >= maxParticipants) {
+                    return replyUserError(interaction, { type: ErrorTypes.VALIDATION, message: 'This giveaway has reached its entry limit.' });
+                }
 
                 if (participants.includes(userId)) {
                     return replyUserError(interaction, { type: ErrorTypes.UNKNOWN, message: 'You have already entered this giveaway! 🎉' });
