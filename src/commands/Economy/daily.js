@@ -131,7 +131,7 @@ export default {
         const rewardDisplay = rewardRows.map(([label, amount]) =>
             `${String(label).padEnd(27)} +${Number(amount).toLocaleString().padStart(8)} bCash`
         ).join('\\n');
-        const bonusDisplay = `\\`\\`\\`\\n${rewardDisplay}\\n\\`\\`\\`;
+        const bonusDisplay = '```\\n' + rewardDisplay + '\\n```';
         const totalDisplay = `**TOTAL EARNED: +${earned.toLocaleString()} bCash**`;
 
         logger.info('[ECONOMY_TRANSACTION] Daily claimed', {
