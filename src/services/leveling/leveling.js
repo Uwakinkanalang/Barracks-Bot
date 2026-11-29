@@ -76,7 +76,6 @@ export function calculateTotalXp(level, currentXp = 0) {
 
 export async function getLeaderboard(client, guildId, limit = 10) {
   try {
-    
     if (!guildId || typeof guildId !== 'string') {
       throw new TitanBotError(
         'Invalid guild ID',
@@ -85,9 +84,7 @@ export async function getLeaderboard(client, guildId, limit = 10) {
       );
     }
 
-    if (!Number.isInteger(limit) || limit < 1) {
-      limit = 10;
-    }
+    if (!Number.isInteger(limit) || limit < 1) limit = 10;
     limit = Math.min(limit, 100000);
 
     const guild = client.guilds.cache.get(guildId);
@@ -95,36 +92,38 @@ export async function getLeaderboard(client, guildId, limit = 10) {
       logger.warn(`Guild ${guildId} not found in cache`);
       return [];
     }
-    
+
+    // Fetch the member list once, then read level data concurrently in bounded
+    // batches instead of issuing one database request per member sequentially.
     const members = await guild.members.fetch().catch(error => {
       logger.error(`Failed to fetch members for guild ${guildId}:`, error);
       return new Map();
     });
 
+    const eligibleMembers = [...members.values()].filter(member => !member.user.bot);
     const leaderboard = [];
-    
-    for (const [userId, member] of members) {
-      if (member.user.bot) continue;
-      
-      const data = await getUserLevelData(client, guildId, userId);
-      if (data && (data.totalXp > 0 || data.level > 0)) {
-        leaderboard.push({
-          userId,
+    const batchSize = 40;
+
+    for (let offset = 0; offset < eligibleMembers.length; offset += batchSize) {
+      const batch = eligibleMembers.slice(offset, offset + batchSize);
+      const entries = await Promise.all(batch.map(async member => {
+        const data = await getUserLevelData(client, guildId, member.user.id);
+        if (!data || (data.totalXp <= 0 && data.level <= 0)) return null;
+        return {
+          userId: member.user.id,
           username: member.user.username,
           discriminator: member.user.discriminator,
           ...data
-        });
-      }
+        };
+      }));
+      leaderboard.push(...entries.filter(Boolean));
     }
-    
+
     leaderboard.sort((a, b) => b.totalXp - a.totalXp);
-    
     leaderboard.forEach((entry, index) => {
       entry.rank = index + 1;
     });
-    
     return leaderboard.slice(0, limit);
-    
   } catch (error) {
     logger.error('Error getting leaderboard:', error);
     if (error instanceof TitanBotError) throw error;
