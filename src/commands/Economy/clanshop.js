@@ -128,7 +128,9 @@ async function manageClanShop(interaction, client) {
 }
 
 export async function handleClanShopPrefixCommand(message, client) {
-  const content = message.content.trim();
+  const rawContent = message.content.trim();
+  // Accept the bot's configured legacy prefix form (e.g. b!clanshop panel).
+  const content = rawContent.replace(/^b!\s*/i, '').trim();
   if (!/^clanshop(?:\s|$)/i.test(content)) return false;
 
   const panelMatch = content.match(/^clanshop\s+panel$/i);
