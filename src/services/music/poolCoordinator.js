@@ -40,7 +40,7 @@ async function ensureSchema(db) {
             // Migrate the existing guild-only primary key to a guild+voice-channel key.
             // Serialize this migration because both bot services share the same database.
             await db.query(`
-                DO $
+                DO $$
                 DECLARE
                     existing_pk TEXT;
                     existing_def TEXT;
@@ -60,7 +60,7 @@ async function ensureSchema(db) {
                         ALTER TABLE barracks_music_pool_sessions
                             ADD CONSTRAINT barracks_music_pool_sessions_pkey PRIMARY KEY (guild_id, voice_channel_id);
                     END IF;
-                END $;
+                END $$;
             `);
         }).catch((error) => {
             schemaPromise = null;
@@ -96,6 +96,15 @@ export async function claimMusicPoolSession({
         );
         const current = result.rows[0];
         const active = current && new Date(current.lease_until).getTime() > Date.now();
+
+        const otherOwnedSession = await connection.query(
+            'SELECT voice_channel_id FROM barracks_music_pool_sessions WHERE guild_id = $1 AND owner_bot_id = $2 AND voice_channel_id <> $3 AND lease_until > NOW() LIMIT 1',
+            [String(guildId), String(botId), String(voiceChannelId)],
+        );
+        if (otherOwnedSession.rows.length > 0) {
+            await connection.query('COMMIT');
+            return { granted: false, reason: 'bot_busy_elsewhere', ownerBotId: String(botId) };
+        }
 
         if (active && current.owner_bot_id !== String(botId)) {
             await connection.query('COMMIT');
@@ -200,6 +209,8 @@ export async function handleMusicPoolPrefix(
             });
 
             if (claim.granted) return false;
+
+            if (claim.reason === 'bot_busy_elsewhere') return true;
 
             if (claim.reason === 'other_voice_channel') {
                 if (reportDenials) {
