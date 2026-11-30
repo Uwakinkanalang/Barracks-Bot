@@ -109,7 +109,7 @@ async function handleLyricsPrefix(message, client, query) {
   }
 
   if (!record || bestScore < 45) {
-    await message.reply('❌ I couldn\\'t find lyrics for **' + title + '** in the lyrics database. Try b!lyrics song title.');
+    await message.reply('❌ I could not find lyrics for **' + title + '** in the lyrics database. Try b!lyrics song title.');
     return;
   }
 
