@@ -125,6 +125,31 @@ const voiceXpTimer = setInterval(() => {
 }, VOICE_XP_INTERVAL_MS);
 voiceXpTimer.unref?.();
 
+const MUSIC_EMPTY_CHANNEL_WATCHDOG_MS = 10_000;
+
+// Voice-state events can be missed during reconnects or cache transitions.
+// Periodically recheck active music players so the empty-channel timer always starts.
+const musicEmptyChannelWatchdog = setInterval(() => {
+    for (const client of voiceXpClients) {
+        if (!client.riffy) continue;
+
+        for (const guild of client.guilds.cache.values()) {
+            const player = client.riffy.players?.get(guild.id);
+            if (!player?.voiceChannel) continue;
+
+            const syntheticVoiceState = {
+                guild,
+                channelId: player.voiceChannel,
+            };
+
+            handleMusicVoiceState(client, syntheticVoiceState, syntheticVoiceState).catch(error => {
+                logger.error(`Music empty-channel watchdog failed for guild ${guild.id}:`, error);
+            });
+        }
+    }
+}, MUSIC_EMPTY_CHANNEL_WATCHDOG_MS);
+musicEmptyChannelWatchdog.unref?.();
+
 async function awardVoiceXp(client) {
     for (const guild of client.guilds.cache.values()) {
         const levelingConfig = await getLevelingConfig(client, guild.id);
