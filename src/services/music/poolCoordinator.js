@@ -1,8 +1,8 @@
 import pg from 'pg';
 
 const { Pool } = pg;
-const LEASE_SECONDS = 75;
-const HEARTBEAT_MS = 20_000;
+const LEASE_SECONDS = 30;
+const HEARTBEAT_MS = 8_000;
 
 let pool;
 let schemaPromise;
