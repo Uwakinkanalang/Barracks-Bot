@@ -548,7 +548,7 @@ async function handlePrefixCommand(message, client) {
                   }
                   return { commandName: 'coinflip', args: [parts[0] || '', 'heads'] };
                 })()
-              : parsePrefixCommand(message.content, prefix);
+              : parsePrefixCommand(message.content, prefix) || (prefix === 'b!' ? null : parsePrefixCommand(message.content, 'b!'));
 
     if (!parsed) {
       return; 
