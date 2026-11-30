@@ -1,6 +1,6 @@
 import { successEmbed } from '../../utils/embeds.js';
 import { getGuildMusicData } from './playerStore.js';
-import { applyPause, applyResume, getPlayer } from './musicActions.js';
+import { applyPause, applyResume, getPlayer, destroyPlayerSession } from './musicActions.js';
 
 export async function handleMusicVoiceState(client, oldState, newState) {
     if (!client.riffy) {
@@ -26,13 +26,28 @@ export async function handleMusicVoiceState(client, oldState, newState) {
     const humansInChannel = voiceChannel.members.filter((member) => !member.user.bot);
     const hasUsers = humansInChannel.size > 0;
 
-    if (!hasUsers && !player.paused && player.playing) {
-        guildData.autoPaused = true;
-        await applyPause(client, guildId);
+    if (!hasUsers) {
+        if (guildData.twentyFourSeven) {
+            if (!player.paused && player.playing) {
+                guildData.autoPaused = true;
+                await applyPause(client, guildId);
+                if (guildData.playerChannelId) {
+                    const channel = client.channels.cache.get(guildData.playerChannelId);
+                    if (channel) {
+                        channel.send({ embeds: [successEmbed('Paused', '24/7 is enabled. Voice channel is empty, so music is paused until someone joins.')] }).catch(() => null);
+                    }
+                }
+            }
+            return;
+        }
+
+        // Default behavior: disconnect as soon as the last human leaves.
+        // Only /music 247 enabled should keep the player connected while empty.
+        await destroyPlayerSession(client, guildId, player, guildData, { forceDisconnect: true });
         if (guildData.playerChannelId) {
             const channel = client.channels.cache.get(guildData.playerChannelId);
             if (channel) {
-                channel.send({ embeds: [successEmbed('Paused', 'Voice channel is empty. Music paused until someone joins.')] }).catch(() => null);
+                channel.send({ embeds: [successEmbed('Left Voice Channel', 'Everyone left the voice channel. Use /music 247 enabled to keep me connected when empty.')] }).catch(() => null);
             }
         }
         return;
