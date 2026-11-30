@@ -152,7 +152,16 @@ export default {
 
     const day = todayKey();
     const activity = await client.db.get(`guild:${guildId}:profileActivity:${day}:${targetUser.id}`, {});
-    const voiceMs = Number(activity?.voiceMs) || 0;
+    let voiceMs = Number(activity?.voiceMs) || 0;
+    const activeVoiceSession = await client.db.get(`guild:${guildId}:profileVoiceSession:${targetUser.id}`, null);
+    if (activeVoiceSession?.startedAt && member.voice?.channelId) {
+      const manilaParts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit',
+      }).formatToParts(new Date());
+      const part = type => manilaParts.find(item => item.type === type)?.value;
+      const manilaMidnight = Date.UTC(Number(part('year')), Number(part('month')) - 1, Number(part('day'))) - 8 * 60 * 60 * 1000;
+      voiceMs += Math.max(0, Date.now() - Math.max(Number(activeVoiceSession.startedAt), manilaMidnight));
+    }
     const messagesToday = Number(activity?.messages) || 0;
     const clanList = await client.db.get(`guild:${guildId}:clans`, []);
     const clans = Array.isArray(clanList) ? clanList : [];
