@@ -29,20 +29,28 @@ async function trackProfileVoiceTime(oldState, newState, client) {
     const userId = newState.id;
     const sessionKey = `guild:${guildId}:profileVoiceSession:${userId}`;
     const now = Date.now();
-    const { key: day, dayStart } = getManilaDayInfo(now);
 
     if (oldState.channelId) {
         const session = await client.db.get(sessionKey, null);
-        if (session?.startedAt) {
-            const countedFrom = Math.max(Number(session.startedAt), dayStart);
-            const elapsed = Math.max(0, now - countedFrom);
-            if (elapsed > 0) {
-                const activityKey = `guild:${guildId}:profileActivity:${day}:${userId}`;
-                const activity = await client.db.get(activityKey, {});
-                await client.db.set(activityKey, {
-                    ...activity,
-                    voiceMs: Math.max(0, Number(activity?.voiceMs) || 0) + elapsed,
-                });
+        const startedAt = Number(session?.startedAt);
+        if (Number.isFinite(startedAt) && startedAt > 0 && startedAt < now) {
+            // Split a long voice session at Manila midnight so time is credited
+            // to the correct calendar day even if the member stays overnight.
+            let cursor = startedAt;
+            while (cursor < now) {
+                const { key: day, dayStart } = getManilaDayInfo(cursor);
+                const nextDayStart = dayStart + 24 * 60 * 60 * 1000;
+                const segmentEnd = Math.min(now, nextDayStart);
+                const elapsed = Math.max(0, segmentEnd - cursor);
+                if (elapsed > 0) {
+                    const activityKey = `guild:${guildId}:profileActivity:${day}:${userId}`;
+                    const activity = await client.db.get(activityKey, {});
+                    await client.db.set(activityKey, {
+                        ...activity,
+                        voiceMs: Math.max(0, Number(activity?.voiceMs) || 0) + elapsed,
+                    });
+                }
+                cursor = segmentEnd;
             }
         }
         await client.db.delete(sessionKey).catch(() => {});
