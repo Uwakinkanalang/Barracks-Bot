@@ -25,6 +25,28 @@ import {
   recordCorrectCount,
 } from '../services/countingGameService.js';
 
+function getManilaDateKey(timestamp = Date.now()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date(timestamp));
+  const value = type => parts.find(part => part.type === type)?.value;
+  return `${value('year')}-${value('month')}-${value('day')}`;
+}
+
+async function recordProfileMessage(message, client) {
+  try {
+    const day = getManilaDateKey(message.createdTimestamp || Date.now());
+    const key = `guild:${message.guild.id}:profileActivity:${day}:${message.author.id}`;
+    const current = await client.db.get(key, {});
+    await client.db.set(key, {
+      ...current,
+      messages: Math.max(0, Number(current?.messages) || 0) + 1,
+    });
+  } catch (error) {
+    logger.warn('Could not record daily profile message activity:', error);
+  }
+}
+
 const MESSAGE_XP_RATE_LIMIT_ATTEMPTS = 12;
 const MESSAGE_XP_RATE_LIMIT_WINDOW_MS = 10000;
 
@@ -161,6 +183,7 @@ export default {
         return;
       }
 
+      await recordProfileMessage(message, client);
       await handlePrefixCommand(message, client);
 
       await handleLeveling(message, client);
@@ -176,6 +199,24 @@ async function handlePrefixCommand(message, client) {
     const prefix = guildConfig?.prefix || getCommandPrefix();
 
     const trimmedContent = message.content.trim();
+
+    const infoMatch = trimmedContent.match(/^b!info(?:\s+(<@!?\d+>))?\s*$/i);
+    if (infoMatch) {
+      const infoCommand = client.commands.get('binfo');
+      if (!infoCommand) {
+        await message.reply('❌ The Barracks profile is temporarily unavailable.').catch(() => {});
+        return;
+      }
+      await executePrefixCommand(
+        infoCommand,
+        message,
+        infoMatch[1] ? [infoMatch[1]] : [],
+        client,
+        prefix,
+        guildConfig,
+      );
+      return;
+    }
 
     const lyricsMatch = trimmedContent.match(/^b!lyrics(?:\s+([\s\S]+))?$/i);
     if (lyricsMatch) {
@@ -728,10 +769,10 @@ async function handlePrefixCommand(message, client) {
 
     // RPS prefix aliases accept the opponent and optional wager in either order:
     // brps @member bet:50000 | brps bet:50000 @member | b!rps ...
-    if (resolvedCommandName === 'rps' && /^(?:brps|b!rps|b\\s+rps)\\b/i.test(trimmedContent)) {
-      const tail = trimmedContent.replace(/^(?:brps|b!rps|b\\s+rps)\\b/i, '').trim();
-      const mention = tail.match(/<@!?(\\d+)>/);
-      const betMatch = tail.match(/(?:^|\\s)bet\\s*:\\s*(\\d+)(?=\\s|$)/i);
+    if (resolvedCommandName === 'rps' && /^(?:brps|b!rps|b\s+rps)\\b/i.test(trimmedContent)) {
+      const tail = trimmedContent.replace(/^(?:brps|b!rps|b\s+rps)\\b/i, '').trim();
+      const mention = tail.match(/<@!?(\d+)>/);
+      const betMatch = tail.match(/(?:^|\s)bet\s*:\s*(\d+)(?=\s|$)/i);
       if (!mention) {
         await message.reply('Usage: `brps @member bet:50000` or `brps bet:50000 @member`');
         return;

@@ -13,6 +13,54 @@ import { addXp } from '../services/leveling/xpSystem.js';
 import { getLevelingConfig } from '../services/leveling/leveling.js';
 import { getAFKKey } from '../utils/database.js';
 
+function getManilaDayInfo(timestamp = Date.now()) {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit',
+    }).formatToParts(new Date(timestamp));
+    const value = type => parts.find(part => part.type === type)?.value;
+    const key = `${value('year')}-${value('month')}-${value('day')}`;
+    const dayStart = Date.UTC(Number(value('year')), Number(value('month')) - 1, Number(value('day'))) - 8 * 60 * 60 * 1000;
+    return { key, dayStart };
+}
+
+async function trackProfileVoiceTime(oldState, newState, client) {
+    if (oldState.channelId === newState.channelId) return;
+    const guildId = newState.guild.id;
+    const userId = newState.id;
+    const sessionKey = `guild:${guildId}:profileVoiceSession:${userId}`;
+    const now = Date.now();
+
+    if (oldState.channelId) {
+        const session = await client.db.get(sessionKey, null);
+        const startedAt = Number(session?.startedAt);
+        if (Number.isFinite(startedAt) && startedAt > 0 && startedAt < now) {
+            // Split a long voice session at Manila midnight so time is credited
+            // to the correct calendar day even if the member stays overnight.
+            let cursor = startedAt;
+            while (cursor < now) {
+                const { key: day, dayStart } = getManilaDayInfo(cursor);
+                const nextDayStart = dayStart + 24 * 60 * 60 * 1000;
+                const segmentEnd = Math.min(now, nextDayStart);
+                const elapsed = Math.max(0, segmentEnd - cursor);
+                if (elapsed > 0) {
+                    const activityKey = `guild:${guildId}:profileActivity:${day}:${userId}`;
+                    const activity = await client.db.get(activityKey, {});
+                    await client.db.set(activityKey, {
+                        ...activity,
+                        voiceMs: Math.max(0, Number(activity?.voiceMs) || 0) + elapsed,
+                    });
+                }
+                cursor = segmentEnd;
+            }
+        }
+        await client.db.delete(sessionKey).catch(() => {});
+    }
+
+    if (newState.channelId) {
+        await client.db.set(sessionKey, { startedAt: now, channelId: newState.channelId });
+    }
+}
+
 const channelCreationCooldown = new Map();
 const VOICE_CREATE_COOLDOWN_MS = 2000;
 const DEFAULT_VOICE_BITRATE = 64000;
@@ -183,6 +231,11 @@ export default {
 
         const guildId = newState.guild.id;
         const userId = newState.member.id;
+        try {
+            await trackProfileVoiceTime(oldState, newState, client);
+        } catch (error) {
+            logger.warn(`Could not record daily profile voice time for ${userId}:`, error);
+        }
         const cooldownKey = `${guildId}-${userId}`;
         cleanupCooldownEntries();
 

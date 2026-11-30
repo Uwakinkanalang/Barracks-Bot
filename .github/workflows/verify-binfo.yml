@@ -1,0 +1,48 @@
+name: Verify Barracks binfo branch
+
+on:
+  push:
+    branches:
+      - feature/binfo-military-profile
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  install-and-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/binfo-military-profile
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Regenerate lockfile
+        run: npm install --package-lock-only --ignore-scripts
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Check changed JavaScript files
+        run: |
+          node --check src/commands/Utility/binfo.js
+          node --check src/events/messageCreate.js
+          node --check src/events/voiceStateUpdate.js
+
+      - name: Commit updated lockfile
+        run: |
+          if ! git diff --quiet -- package-lock.json; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add package-lock.json
+            git commit -m "Update lockfile for Barracks profile canvas"
+            git push
+          fi
