@@ -4,7 +4,7 @@ import { logger } from '../utils/logger.js';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 
 const DEFAULT_REWARD = 1000;
-const GAME_MANAGER_ROLE_IDS = new Set(['1557784711072579706', '1557781661352071239']);
+const GAME_MANAGER_ROLE_IDS = new Set(['1557784711072579706', '1557781661352071239', '1466364437622423694', '988075359700418590']);
 const GAME_MANAGER_USER_IDS = new Set(['988075359700418590']);
 const ROUND_TIME_MS = 60_000;
 const MAX_POKEMON_ID = 1025;
