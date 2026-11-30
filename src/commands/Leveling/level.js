@@ -28,7 +28,7 @@ export default {
     }
 
     const targetUser = interaction.options.getUser('user') || interaction.user;
-    const member = await interaction.guild.members.fetch(targetUser.id).catch(() => null);
+    const member = interaction.guild.members.cache.get(targetUser.id) || await interaction.guild.members.fetch(targetUser.id).catch(() => null);
     const data = await getUserLevelData(client, interaction.guildId, targetUser.id);
     const leaderboard = await getLeaderboard(client, interaction.guildId, 100000);
     const leaderboardRank = leaderboard.findIndex((entry) => entry.userId === targetUser.id) + 1;
