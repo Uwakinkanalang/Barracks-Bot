@@ -56,6 +56,14 @@ async function handlePrefixCommand(message, client) {
 
     const trimmedContent = message.content.trim();
 
+    if (/^b!play\\s+/i.test(trimmedContent)) {
+      if (!isMusicPoolEnabled()) {
+        await message.reply('🎵 Barracks Music Pool is not configured yet. Please use `/play` for now.').catch(() => {});
+        return;
+      }
+      if (await handleMusicPoolPrefix(message, client, { fallbackDelayMs: 1600, reportDenials: true, reportErrors: true })) return;
+    }
+
     // Barracks Lotto public entry panel.
     if (/^b!lotto\s+panel$/i.test(trimmedContent)) {
       const isServerManager = message.member?.roles?.cache?.has('1466364437622423694');
