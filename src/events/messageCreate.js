@@ -54,69 +54,25 @@ function normalizeLyricsText(record) {
 }
 
 async function handleLyricsPrefix(message, client, query) {
-  await message.channel.sendTyping().catch(() => {});
-  let record = null;
-  let trackTitle = query;
-  let artistName = '';
+  const player = client.riffy?.players?.get(message.guild.id);
+  const info = player?.current?.info;
+  const title = query || info?.title;
+  const artist = query ? '' : (info?.author || '');
 
-  if (!query) {
-    const player = client.riffy?.players?.get(message.guild.id);
-    const info = player?.current?.info;
-    if (!info?.title) {
-      await message.reply('🎵 Nothing is playing. Use `b!lyrics <song title>` to search lyrics, or play a song first.');
-      return;
-    }
-
-    trackTitle = info.title;
-    artistName = info.author || '';
-    const params = new URLSearchParams({
-      track_name: trackTitle,
-      artist_name: artistName,
-    });
-    if (info.albumName || info.album) params.set('album_name', info.albumName || info.album);
-    if (Number.isFinite(info.length) && info.length > 0) params.set('duration', String(Math.round(info.length / 1000)));
-    record = await requestLrclib(`/get?${params.toString()}`);
-  }
-
-  if (!record) {
-    const params = new URLSearchParams({ q: query || `${trackTitle} ${artistName}`.trim() });
-    const results = await requestLrclib(`/search?${params.toString()}`);
-    record = Array.isArray(results)
-      ? results.find(item => item.plainLyrics?.trim() || item.syncedLyrics?.trim())
-      : null;
-  }
-
-  const lyrics = normalizeLyricsText(record);
-  if (!record || !lyrics) {
-    await message.reply(`❌ I couldn't find lyrics for **${trackTitle || query}**. Try b!lyrics with a song title.`);
+  if (!title) {
+    await message.reply('🎵 Nothing is playing. Use `b!lyrics <song title>` to search a song.');
     return;
   }
 
-  const displayTitle = record.trackName || trackTitle || 'Lyrics';
-  const displayArtist = record.artistName || artistName || 'Unknown artist';
-  const maxChunk = 1800;
-  const chunks = [];
-  let remaining = lyrics;
-  while (remaining.length > 0 && chunks.length < 10) {
-    if (remaining.length <= maxChunk) {
-      chunks.push(remaining);
-      break;
-    }
-    let splitAt = remaining.lastIndexOf('\n', maxChunk);
-    if (splitAt < maxChunk * 0.5) splitAt = maxChunk;
-    chunks.push(remaining.slice(0, splitAt));
-    remaining = remaining.slice(splitAt).replace(/^\n+/, '');
-  }
-  if (remaining.length > 0) chunks[chunks.length - 1] += '\n\n… lyrics shortened to fit Discord message limits.';
+  const search = [title, artist].filter(Boolean).join(' ');
+  const url = `https://lrclib.net/search?q=${encodeURIComponent(search)}`;
+  const embed = new EmbedBuilder()
+    .setColor(0x3D7A4A)
+    .setTitle(`🎵 Lyrics: ${title}`)
+    .setDescription(`[Open lyrics search on LRCLIB](<${url}>)`)
+    .setFooter({ text: artist ? `Artist: ${artist}` : 'Barracks-Bot' });
 
-  for (let i = 0; i < chunks.length; i++) {
-    const embed = new EmbedBuilder()
-      .setColor(0x3D7A4A)
-      .setTitle(i === 0 ? `🎵 ${displayTitle}` : `🎵 ${displayTitle} — continued`)
-      .setDescription(chunks[i])
-      .setFooter({ text: `Lyrics via LRCLIB • ${displayArtist}` });
-    await message.channel.send({ embeds: [embed] });
-  }
+  await message.reply({ embeds: [embed] });
 }
 
 export default {
