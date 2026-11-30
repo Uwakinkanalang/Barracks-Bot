@@ -105,9 +105,6 @@ async function fetchLeaderboardUncached(client, guildId) {
       );
     }
 
-    if (!Number.isInteger(limit) || limit < 1) limit = 10;
-    limit = Math.min(limit, 100000);
-
     const guild = client.guilds.cache.get(guildId);
     if (!guild) {
       logger.warn(`Guild ${guildId} not found in cache`);
@@ -144,7 +141,7 @@ async function fetchLeaderboardUncached(client, guildId) {
     leaderboard.forEach((entry, index) => {
       entry.rank = index + 1;
     });
-    return leaderboard.slice(0, limit);
+    return leaderboard;
   } catch (error) {
     logger.error('Error getting leaderboard:', error);
     if (error instanceof TitanBotError) throw error;
