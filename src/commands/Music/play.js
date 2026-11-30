@@ -1,6 +1,7 @@
 import { SlashCommandBuilder, MessageFlags } from 'discord.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { playQuery, replyMusicSuccess } from '../../services/music/musicActions.js';
+import { releaseMusicPoolSession } from '../../services/music/poolCoordinator.js';
 
 export default {
     category: 'Music',
@@ -17,8 +18,13 @@ export default {
             await interaction.reply({ content: 'Usage: `b!play <song name or URL>`' });
             return;
         }
-        const result = await playQuery(client, interaction, query);
-        await replyMusicSuccess(interaction, result.embed);
+        try {
+            const result = await playQuery(client, interaction, query);
+            await replyMusicSuccess(interaction, result.embed);
+        } catch (error) {
+            await releaseMusicPoolSession({ guildId: interaction.guild?.id, botId: client.user?.id }).catch(() => {});
+            throw error;
+        }
     },
 
     async execute(interaction, config, client) {
