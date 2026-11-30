@@ -57,7 +57,7 @@ async function handlePrefixCommand(message, client) {
 
     const trimmedContent = message.content.trim();
 
-    if (/^b!play\\s+/i.test(trimmedContent)) {
+    if (/^b!play\s+/i.test(trimmedContent)) {
       if (!isMusicPoolEnabled()) {
         await message.reply('🎵 Barracks Music Pool is not configured yet. Please use `/play` for now.').catch(() => {});
         return;
