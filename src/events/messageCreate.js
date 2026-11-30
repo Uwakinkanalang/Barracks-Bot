@@ -75,9 +75,9 @@ async function handleLyricsPrefix(message, client, query) {
 
   await message.channel.sendTyping().catch(() => {});
   const cleanedTitle = String(title)
-    .replace(/\\s*[\\[(](?:official\\s*)?(?:lyrics?|lyric\\s*video|lyric\\s*visualizer|visualizer|audio|music\\s*video|video)[^\\])]*[\\])]/ig, '')
-    .replace(/\\s+(?:ft\\.?|feat\\.?|featuring)\\s+.+$/i, '')
-    .replace(/\\s+/g, ' ')
+    .replace(/\s*[\[(](?:official\s*)?(?:lyrics?|lyric\s*video|lyric\s*visualizer|visualizer|audio|music\s*video|video)[^\])]*[\])]/ig, '')
+    .replace(/\s+(?:ft\.?|feat\.?|featuring)\s+.+$/i, '')
+    .replace(/\s+/g, ' ')
     .trim();
   const searchTerms = [...new Set([
     [title, artist].filter(Boolean).join(' '),
@@ -119,7 +119,7 @@ async function handleLyricsPrefix(message, client, query) {
   if (!lyrics && record.syncedLyrics) {
     lyrics = record.syncedLyrics
       .split(/\r?\n/)
-      .map(line => line.replace(/^\\[\\d{1,2}:\\d{2}(?:\\.\\d{1,3})?\\]\\s*/, '').trim())
+      .map(line => line.replace(/^\[\d{1,2}:\d{2}(?:\.\d{1,3})?\]\s*/, '').trim())
       .filter(Boolean)
       .join('\n');
   }
