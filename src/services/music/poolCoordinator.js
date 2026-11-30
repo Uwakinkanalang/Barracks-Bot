@@ -151,7 +151,7 @@ export function startMusicPoolHeartbeat(client) {
 export async function handleMusicPoolPrefix(
     message,
     client,
-    { fallbackDelayMs = 0, reportDenials = false, reportErrors = false } = {},
+    { fallbackDelayMs = 0, fallbackWaitMs = 0, reportDenials = false, reportErrors = false } = {},
 ) {
     const match = String(message?.content || '').match(/^b!play\s+([\s\S]+)$/i);
     if (!match || !message.guild || message.author?.bot || !isMusicPoolEnabled()) return false;
@@ -165,21 +165,29 @@ export async function handleMusicPoolPrefix(
         await new Promise((resolve) => setTimeout(resolve, fallbackDelayMs));
     }
 
+    const deadline = Date.now() + Math.max(0, fallbackWaitMs);
     try {
-        const claim = await claimMusicPoolSession({
-            guildId: message.guild.id,
-            voiceChannelId: voiceChannel.id,
-            botId: client.user.id,
-            botName: client.user.username || 'Barracks Music',
-            requestId: message.id,
-        });
+        while (true) {
+            const claim = await claimMusicPoolSession({
+                guildId: message.guild.id,
+                voiceChannelId: voiceChannel.id,
+                botId: client.user.id,
+                botName: client.user.username || 'Barracks Music',
+                requestId: message.id,
+            });
 
-        if (claim.granted) return false;
+            if (claim.granted) return false;
 
-        if (reportDenials && claim.reason === 'other_voice_channel') {
-            await message.reply('🎵 The Barracks Music Pool already has a session in another voice channel. Use that session or have its bot leave first.').catch(() => {});
+            if (claim.reason === 'other_voice_channel') {
+                if (reportDenials) {
+                    await message.reply('🎵 The Barracks Music Pool already has a session in another voice channel. Use that session or have its bot leave first.').catch(() => {});
+                }
+                return true;
+            }
+
+            if (Date.now() >= deadline) return true;
+            await new Promise((resolve) => setTimeout(resolve, Math.min(1500, deadline - Date.now())));
         }
-        return true;
     } catch (error) {
         if (reportErrors) {
             await message.reply('⚠️ Music Pool coordination is temporarily unavailable. Please try again in a moment.').catch(() => {});
