@@ -17,6 +17,7 @@ import { createEmbed } from '../utils/embeds.js';
 import { isCommandEnabled } from '../services/commandAccessService.js';
 import { getItems as getBShopItems, getColorItems as getBShopColorItems, getBoosterColorItems as getBShopBoosterColorItems, buildShopPage as buildBShopPage, buildColorShopPage as buildBShopColorPage, buildBoosterColorShopPage as buildBShopBoosterColorPage } from '../commands/Economy/roleshop.js';
 import { handleClanShopPrefixCommand } from '../commands/Economy/clanshop.js';
+import { handleMusicPoolPrefix, isMusicPoolEnabled } from '../services/music/poolCoordinator.js';
 import {
   getCountingGameConfig,
   saveCountingGameConfig,
@@ -55,6 +56,14 @@ async function handlePrefixCommand(message, client) {
     const prefix = guildConfig?.prefix || getCommandPrefix();
 
     const trimmedContent = message.content.trim();
+
+    if (/^b!play\s+/i.test(trimmedContent)) {
+      if (!isMusicPoolEnabled()) {
+        await message.reply('🎵 Barracks Music Pool is not configured yet. Please use `/play` for now.').catch(() => {});
+        return;
+      }
+      if (await handleMusicPoolPrefix(message, client, { fallbackDelayMs: 1600, fallbackWaitMs: 40000, reportDenials: true, reportErrors: true })) return;
+    }
 
     // Barracks Lotto public entry panel.
     if (/^b!lotto\s+panel$/i.test(trimmedContent)) {
@@ -539,7 +548,7 @@ async function handlePrefixCommand(message, client) {
                   }
                   return { commandName: 'coinflip', args: [parts[0] || '', 'heads'] };
                 })()
-              : parsePrefixCommand(message.content, prefix);
+              : parsePrefixCommand(message.content, prefix) || (prefix === 'b!' ? null : parsePrefixCommand(message.content, 'b!'));
 
     if (!parsed) {
       return; 

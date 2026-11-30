@@ -13,6 +13,7 @@ import {
     getQueuePageSize,
 } from './musicEmbeds.js';
 import { refreshPlayerMessage } from './playerHandler.js';
+import { releaseMusicPoolSession } from './poolCoordinator.js';
 
 const PLAYER_CONNECT_TIMEOUT_MS = 12_000;
 
@@ -591,6 +592,7 @@ export async function destroyPlayerSession(client, guildId, player, guildData, {
         player.stop();
         if (forceDisconnect || !guildData.twentyFourSeven) {
             player.destroy();
+            await releaseMusicPoolSession({ guildId, botId: client.user?.id });
         }
     }
 }
