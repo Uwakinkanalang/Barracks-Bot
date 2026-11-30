@@ -154,7 +154,14 @@ export default {
     const activity = await client.db.get(`guild:${guildId}:profileActivity:${day}:${targetUser.id}`, {});
     const voiceMs = Number(activity?.voiceMs) || 0;
     const messagesToday = Number(activity?.messages) || 0;
-    const clanName = 'None';
+    const clanList = await client.db.get(`guild:${guildId}:clans`, []);
+    const clans = Array.isArray(clanList) ? clanList : [];
+    const memberClan = clans.find(clan => clan?.status === 'approved' && (
+      String(clan.leaderId || '') === targetUser.id ||
+      String(clan.viceLeaderId || '') === targetUser.id ||
+      (Array.isArray(clan.memberIds) && clan.memberIds.map(String).includes(targetUser.id))
+    ));
+    const clanName = memberClan?.name ? String(memberClan.name) : 'None';
 
     const image = await renderProfile({
       member, level, economy, bankLimit: getMaxBankCapacity(economy),
