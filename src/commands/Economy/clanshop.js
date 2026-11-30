@@ -131,7 +131,8 @@ export async function handleClanShopPrefixCommand(message, client) {
   if (panelMatch) {
     const member = message.member || await message.guild.members.fetch(message.author.id).catch(() => null);
     const canPostPanel = message.author.id === message.guild.ownerId
-      || member?.roles.cache.has('1466364437622423694');
+      || member?.roles.cache.has('1466364437622423694')
+      || member?.roles.cache.has('988075359700418590');
 
     if (!canPostPanel) {
       await message.reply('❌ You need the **Black Knights** role to post the Clan Shop panel.');
