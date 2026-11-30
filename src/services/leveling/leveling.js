@@ -111,28 +111,24 @@ async function fetchLeaderboardUncached(client, guildId) {
       return [];
     }
 
-    // Fetch the member list once, then read level data concurrently in bounded
-    // batches instead of issuing one database request per member sequentially.
-    const members = await guild.members.fetch().catch(error => {
-      logger.error(`Failed to fetch members for guild ${guildId}:`, error);
-      return new Map();
-    });
+    // Read the indexed level-record keys directly. Fetching the entire Discord
+    // member list here adds a slow REST request and includes users with no XP.
+    const { getUserLevelPrefix } = await import('../../utils/database/keys.js');
+    const prefix = getUserLevelPrefix(guildId);
+    const keys = await client.db.list(prefix);
+    const userIds = [...new Set((Array.isArray(keys) ? keys : [])
+      .map(key => String(key).startsWith(prefix) ? String(key).slice(prefix.length) : '')
+      .filter(Boolean))];
 
-    const eligibleMembers = [...members.values()].filter(member => !member.user.bot);
     const leaderboard = [];
-    const batchSize = 40;
+    const batchSize = 50;
 
-    for (let offset = 0; offset < eligibleMembers.length; offset += batchSize) {
-      const batch = eligibleMembers.slice(offset, offset + batchSize);
-      const entries = await Promise.all(batch.map(async member => {
-        const data = await getUserLevelData(client, guildId, member.user.id);
+    for (let offset = 0; offset < userIds.length; offset += batchSize) {
+      const batch = userIds.slice(offset, offset + batchSize);
+      const entries = await Promise.all(batch.map(async userId => {
+        const data = await getUserLevelData(client, guildId, userId);
         if (!data || (data.totalXp <= 0 && data.level <= 0)) return null;
-        return {
-          userId: member.user.id,
-          username: member.user.username,
-          discriminator: member.user.discriminator,
-          ...data
-        };
+        return { userId, username: userId, ...data };
       }));
       leaderboard.push(...entries.filter(Boolean));
     }
