@@ -61,7 +61,7 @@ async function handlePrefixCommand(message, client) {
         await message.reply('🎵 Barracks Music Pool is not configured yet. Please use `/play` for now.').catch(() => {});
         return;
       }
-      if (await handleMusicPoolPrefix(message, client, { fallbackDelayMs: 1600, fallbackWaitMs: 18000, reportDenials: true, reportErrors: true })) return;
+      if (await handleMusicPoolPrefix(message, client, { fallbackDelayMs: 1600, fallbackWaitMs: 40000, reportDenials: true, reportErrors: true })) return;
     }
 
     // Barracks Lotto public entry panel.
