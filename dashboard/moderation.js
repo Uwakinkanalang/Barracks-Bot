@@ -1,5 +1,5 @@
 (()=>{
-const api='https://barracks-bot-production.up.railway.app/api/dashboard/moderation/';
+const api='https://barracks-bot-production-97626ceb.up.railway.app/api/dashboard/moderation/';
 const el=id=>document.getElementById(id), auth=()=>({Authorization:'Bearer '+sessionStorage.getItem('barracks_dashboard_access'),'Content-Type':'application/json'});
 const status=m=>el('modStatus').textContent=m;
 el('modSearchBtn').addEventListener('click',async()=>{const q=el('modSearch').value.trim();if(q.length<2){el('modResults').textContent='Enter at least 2 characters.';return;}el('modResults').textContent='Searching…';try{const r=await fetch(api+'members?q='+encodeURIComponent(q),{headers:auth()}),d=await r.json();if(!r.ok)throw Error(d.error);el('modResults').replaceChildren();if(!d.members.length){el('modResults').textContent='No matching members.';return;}d.members.forEach(m=>{const b=document.createElement('button');b.type='button';b.textContent=m.displayName+' (@'+m.username+') · '+m.id;b.style='display:block;width:100%;text-align:left;margin-top:5px;padding:9px;background:#292a30;color:white;border:1px solid #484950;border-radius:7px';b.onclick=()=>{el('modUserId').value=m.id;el('modResults').textContent='Selected '+m.displayName;};el('modResults').append(b);});}catch(e){el('modResults').textContent=e.message||'Search failed.';}});
