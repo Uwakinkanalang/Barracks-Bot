@@ -200,7 +200,7 @@ async function handlePrefixCommand(message, client) {
 
     const trimmedContent = message.content.trim();
 
-    const infoMatch = trimmedContent.match(/^b!info(?:\\s+(<@!?\\d+>))?\\s*$/i);
+    const infoMatch = trimmedContent.match(/^b!info(?:\s+(<@!?\d+>))?\s*$/i);
     if (infoMatch) {
       const infoCommand = client.commands.get('binfo');
       if (!infoCommand) {
@@ -769,10 +769,10 @@ async function handlePrefixCommand(message, client) {
 
     // RPS prefix aliases accept the opponent and optional wager in either order:
     // brps @member bet:50000 | brps bet:50000 @member | b!rps ...
-    if (resolvedCommandName === 'rps' && /^(?:brps|b!rps|b\\s+rps)\\b/i.test(trimmedContent)) {
-      const tail = trimmedContent.replace(/^(?:brps|b!rps|b\\s+rps)\\b/i, '').trim();
-      const mention = tail.match(/<@!?(\\d+)>/);
-      const betMatch = tail.match(/(?:^|\\s)bet\\s*:\\s*(\\d+)(?=\\s|$)/i);
+    if (resolvedCommandName === 'rps' && /^(?:brps|b!rps|b\s+rps)\\b/i.test(trimmedContent)) {
+      const tail = trimmedContent.replace(/^(?:brps|b!rps|b\s+rps)\\b/i, '').trim();
+      const mention = tail.match(/<@!?(\d+)>/);
+      const betMatch = tail.match(/(?:^|\s)bet\s*:\s*(\d+)(?=\s|$)/i);
       if (!mention) {
         await message.reply('Usage: `brps @member bet:50000` or `brps bet:50000 @member`');
         return;
