@@ -4,13 +4,18 @@ import { getEconomyData, getMaxBankCapacity } from '../../utils/economy.js';
 import { getUserLevelData, getLevelingConfig, getLeaderboard } from '../../services/leveling/leveling.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 
-const WIDTH = 1200;
-const HEIGHT = 720;
-const MANILA_TZ = 'Asia/Manila';
+const WIDTH = 1536;
+const HEIGHT = 1024;
+const TZ = 'Asia/Manila';
+const C = {
+  bg: '#07090B', panel: '#101316', panel2: '#171B1F', line: '#5E6266',
+  red: '#E51B23', green: '#54D62A', white: '#F5F6F7', muted: '#B9BEC4',
+  gold: '#F2C400', blue: '#24B8E8',
+};
 
 function todayKey() {
   const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: MANILA_TZ, year: 'numeric', month: '2-digit', day: '2-digit',
+    timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit',
   }).formatToParts(new Date());
   const get = type => parts.find(part => part.type === type)?.value;
   return `${get('year')}-${get('month')}-${get('day')}`;
@@ -19,100 +24,152 @@ function todayKey() {
 function formatVoiceTime(ms) {
   const minutes = Math.max(0, Math.floor(ms / 60000));
   const hours = Math.floor(minutes / 60);
-  const remainder = minutes % 60;
-  return hours ? `${hours}h ${remainder}m` : `${remainder}m`;
+  return hours ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
 }
 
-function roundedRect(ctx, x, y, width, height, radius) {
+// Canvas on minimal Linux images may not have Discord emoji fonts. Keep labels readable.
+function cleanText(value) {
+  return String(value ?? '')
+    .replace(/<a?:[a-zA-Z0-9_]+:\\d+>/g, '')
+    .replace(/[\\u{1F000}-\\u{1FAFF}\\u{2600}-\\u{27BF}\\u{FE0F}\\u{200D}]/gu, '')
+    .replace(/[\\u0000-\\u001F]/g, ' ')
+    .replace(/\\s+/g, ' ').trim();
+}
+
+function rounded(ctx, x, y, w, h, r, fill, stroke = null, lineWidth = 2) {
   ctx.beginPath();
-  ctx.roundRect(x, y, width, height, radius);
+  ctx.roundRect(x, y, w, h, r);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lineWidth; ctx.stroke(); }
 }
 
-function drawStat(ctx, x, y, label, value) {
-  ctx.fillStyle = '#9CA3AF';
-  ctx.font = '600 18px Arial';
-  ctx.fillText(label.toUpperCase(), x, y);
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = 'bold 29px Arial';
-  ctx.fillText(String(value), x, y + 42);
+function fitText(ctx, text, maxWidth, startSize, minSize = 17, weight = '700') {
+  let size = startSize;
+  while (size > minSize) {
+    ctx.font = `${weight} ${size}px "DejaVu Sans"`;
+    if (ctx.measureText(text).width <= maxWidth) break;
+    size -= 1;
+  }
+  return size;
+}
+
+function drawPanelTitle(ctx, x, y, w, title, accent = C.red) {
+  rounded(ctx, x, y, w, 58, 15, C.panel2, '#42474D', 2);
+  ctx.fillStyle = accent;
+  ctx.beginPath();
+  ctx.moveTo(x + 22, y); ctx.lineTo(x + 46, y); ctx.lineTo(x + 20, y + 58); ctx.lineTo(x, y + 58);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = C.white;
+  ctx.font = '800 27px "DejaVu Sans"';
+  ctx.fillText(title, x + 64, y + 38);
+}
+
+function drawRow(ctx, x, y, w, label, value, options = {}) {
+  const { accent = C.white, sub = '', valueSize = 30 } = options;
+  ctx.fillStyle = C.muted;
+  ctx.font = '500 23px "DejaVu Sans"';
+  ctx.fillText(label, x, y);
+  const cleanValue = cleanText(value);
+  const size = fitText(ctx, cleanValue, w * 0.55, valueSize, 18, '800');
+  ctx.font = `800 ${size}px "DejaVu Sans"`;
+  ctx.textAlign = 'right';
+  ctx.fillStyle = accent;
+  ctx.fillText(cleanValue, x + w, y);
+  ctx.textAlign = 'left';
+  if (sub) {
+    ctx.fillStyle = '#A8ADB3';
+    ctx.font = '500 17px "DejaVu Sans"';
+    ctx.textAlign = 'right';
+    ctx.fillText(sub, x + w, y + 23);
+    ctx.textAlign = 'left';
+  }
+  ctx.strokeStyle = '#353A40';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(x, y + 18); ctx.lineTo(x + w, y + 18); ctx.stroke();
 }
 
 async function renderProfile({ member, level, economy, bankLimit, rank, leaderboardRank, voiceMs, messagesToday, clanName }) {
   const canvas = createCanvas(WIDTH, HEIGHT);
   const ctx = canvas.getContext('2d');
-
-  ctx.fillStyle = '#090B0F';
+  ctx.fillStyle = C.bg;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
-  // Restrained military styling: charcoal panels, silver borders, red insignia.
-  ctx.fillStyle = '#11151B';
-  roundedRect(ctx, 28, 28, WIDTH - 56, HEIGHT - 56, 28);
-  ctx.fill();
-  ctx.strokeStyle = '#AEB6C2';
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  // Angular military frame and restrained red/green accents.
+  ctx.fillStyle = '#24282B';
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(190, 0); ctx.lineTo(0, 190); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = C.red;
+  ctx.beginPath(); ctx.moveTo(105, 0); ctx.lineTo(155, 0); ctx.lineTo(0, 155); ctx.lineTo(0, 105); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#252A25';
+  ctx.beginPath(); ctx.moveTo(WIDTH, HEIGHT); ctx.lineTo(WIDTH - 250, HEIGHT); ctx.lineTo(WIDTH, HEIGHT - 250); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = C.green;
+  ctx.beginPath(); ctx.moveTo(WIDTH - 110, HEIGHT); ctx.lineTo(WIDTH - 65, HEIGHT); ctx.lineTo(WIDTH, HEIGHT - 65); ctx.lineTo(WIDTH, HEIGHT - 110); ctx.closePath(); ctx.fill();
 
-  ctx.fillStyle = '#D71920';
-  ctx.fillRect(60, 58, 8, HEIGHT - 116);
-  ctx.fillStyle = '#E5E7EB';
-  ctx.font = 'bold 18px Arial';
-  ctx.fillText('BARRACKS  /  MILITARY PERSONNEL RECORD', 92, 91);
-  ctx.fillStyle = '#D71920';
-  ctx.fillRect(92, 112, 1016, 3);
+  rounded(ctx, 20, 20, WIDTH - 40, HEIGHT - 40, 28, '#080A0C', '#5C6064', 2);
 
-  const avatarUrl = member.displayAvatarURL({ extension: 'png', size: 256 });
+  // Header / identity strip.
+  const avatarUrl = member.displayAvatarURL({ extension: 'png', size: 512 });
   try {
     const avatar = await loadImage(avatarUrl);
     ctx.save();
-    ctx.beginPath();
-    ctx.arc(170, 220, 72, 0, Math.PI * 2);
-    ctx.clip();
-    ctx.drawImage(avatar, 98, 148, 144, 144);
+    ctx.beginPath(); ctx.arc(150, 150, 100, 0, Math.PI * 2); ctx.clip();
+    ctx.drawImage(avatar, 50, 50, 200, 200);
     ctx.restore();
-    ctx.strokeStyle = '#D71920';
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.arc(170, 220, 76, 0, Math.PI * 2);
-    ctx.stroke();
   } catch {}
+  ctx.strokeStyle = C.red; ctx.lineWidth = 9;
+  ctx.beginPath(); ctx.arc(150, 150, 105, 0, Math.PI * 2); ctx.stroke();
 
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = 'bold 42px Arial';
-  ctx.fillText(member.displayName.slice(0, 28), 280, 196);
-  ctx.fillStyle = '#9CA3AF';
-  ctx.font = '22px Arial';
-  ctx.fillText(`@${member.user.username}`, 282, 234);
-  ctx.fillStyle = '#D71920';
-  ctx.font = 'bold 17px Arial';
-  ctx.fillText('ACTIVE BARRACKS MEMBER', 282, 272);
+  const displayName = cleanText(member.displayName || member.user.username) || member.user.username;
+  ctx.fillStyle = C.white;
+  ctx.font = `800 ${fitText(ctx, displayName, 560, 76, 34)}px "DejaVu Sans"`;
+  ctx.fillText(displayName, 300, 115);
+  ctx.fillStyle = C.muted;
+  ctx.font = '500 27px "DejaVu Sans"';
+  ctx.fillText(`@${cleanText(member.user.username)}`, 304, 160);
+  ctx.fillStyle = C.green;
+  ctx.font = '800 28px "DejaVu Sans"';
+  ctx.fillText('BARRACKS MILITARY PROFILE', 304, 211);
+  ctx.fillStyle = C.white;
+  ctx.font = '700 24px "DejaVu Sans"';
+  ctx.textAlign = 'right';
+  ctx.fillText('BARRACKS', 1475, 105);
+  ctx.fillStyle = C.red;
+  ctx.fillRect(1240, 123, 235, 5);
+  ctx.textAlign = 'left';
 
-  // Personal statistics
-  ctx.fillStyle = '#D1D5DB';
-  ctx.font = 'bold 21px Arial';
-  ctx.fillText('PERSONAL STATS', 92, 365);
-  ctx.fillStyle = '#D71920';
-  ctx.fillRect(92, 380, 480, 2);
-  drawStat(ctx, 98, 430, 'Level', level.level);
-  drawStat(ctx, 350, 430, 'Wallet', `₱${Number(economy.wallet || 0).toLocaleString('en-PH')}`);
-  drawStat(ctx, 98, 525, 'Bank', `₱${Number(economy.bank || 0).toLocaleString('en-PH')} / ₱${Number(bankLimit || 0).toLocaleString('en-PH')}`);
-  drawStat(ctx, 350, 525, 'Voice time today', formatVoiceTime(voiceMs));
+  // Section cards, modeled on the supplied military profile reference.
+  const leftX = 55, leftW = 700, rightX = 785, rightW = 695;
+  const panelY = 285;
+  rounded(ctx, leftX, panelY, leftW, 510, 24, C.panel, '#4B5055', 2);
+  rounded(ctx, rightX, panelY, rightW, 510, 24, C.panel, '#4B5055', 2);
+  drawPanelTitle(ctx, leftX + 20, panelY + 18, 420, 'USER STATUS');
+  drawPanelTitle(ctx, rightX + 20, panelY + 18, 420, 'RANK STATS', C.green);
 
-  // Rank and activity
-  ctx.fillStyle = '#D1D5DB';
-  ctx.font = 'bold 21px Arial';
-  ctx.fillText('RANK & ACTIVITY', 650, 365);
-  ctx.fillStyle = '#D71920';
-  ctx.fillRect(650, 380, 458, 2);
-  drawStat(ctx, 656, 430, 'Military rank', rank);
-  drawStat(ctx, 900, 430, 'Leaderboard', leaderboardRank > 0 ? `#${leaderboardRank}` : 'Unranked');
-  drawStat(ctx, 656, 525, 'Messages today', Number(messagesToday || 0).toLocaleString('en-PH'));
-  drawStat(ctx, 900, 525, 'Clan', clanName || 'None');
+  const lx = leftX + 55, lw = leftW - 105;
+  drawRow(ctx, lx, 405, lw, 'Level', String(level.level ?? 0), { accent: C.white, valueSize: 38 });
+  drawRow(ctx, lx, 490, lw, 'bCash Wallet', `₱${Number(economy.wallet || 0).toLocaleString('en-PH')}`, { accent: C.gold, valueSize: 34 });
+  drawRow(ctx, lx, 575, lw, 'Bank Balance', `₱${Number(economy.bank || 0).toLocaleString('en-PH')}`, {
+    accent: C.white, valueSize: 33, sub: `Bank Limit: ₱${Number(bankLimit || 0).toLocaleString('en-PH')}`,
+  });
+  drawRow(ctx, lx, 675, lw, 'Voice Hour (Today)', formatVoiceTime(voiceMs), { accent: C.blue, valueSize: 34 });
+  drawRow(ctx, lx, 755, lw, 'Sent Message (Today)', Number(messagesToday || 0).toLocaleString('en-PH'), { accent: C.white, valueSize: 34 });
 
-  ctx.fillStyle = '#6B7280';
-  ctx.font = '16px Arial';
-  ctx.fillText('BARRACKS • DISCIPLINE • LOYALTY', 92, 650);
-  ctx.fillStyle = '#D71920';
-  ctx.fillRect(1010, 635, 98, 5);
+  const rx = rightX + 55, rw = rightW - 105;
+  drawRow(ctx, rx, 405, rw, 'Military Rank', rank, { accent: C.red, valueSize: 34 });
+  drawRow(ctx, rx, 505, rw, 'Leaderboard', leaderboardRank > 0 ? `#${leaderboardRank}` : 'Unranked', { accent: C.white, valueSize: 38 });
+  drawRow(ctx, rx, 605, rw, 'Clan', clanName || 'None', { accent: C.green, valueSize: 34 });
+
+  // Bottom identity bar.
+  rounded(ctx, 55, 825, WIDTH - 110, 125, 20, '#0E1113', '#41464B', 2);
+  ctx.fillStyle = C.red;
+  ctx.fillRect(55, 825, 14, 125);
+  ctx.fillStyle = C.white;
+  ctx.font = '800 29px "DejaVu Sans"';
+  ctx.fillText('MILITARY RECORD', 100, 878);
+  ctx.fillStyle = C.muted;
+  ctx.font = '500 22px "DejaVu Sans"';
+  ctx.fillText('SERVE  •  PLAY  •  GROW', 100, 918);
+  ctx.fillStyle = C.green;
+  ctx.fillRect(1195, 895, 220, 6);
 
   return canvas.toBuffer('image/png');
 }
@@ -131,9 +188,7 @@ export default {
     const targetUser = interaction.options.getUser('user') || interaction.user;
     const member = interaction.guild.members.cache.get(targetUser.id)
       || await interaction.guild.members.fetch(targetUser.id).catch(() => null);
-    if (!member) {
-      return InteractionHelper.safeEditReply(interaction, { content: '❌ I could not find that server member.' });
-    }
+    if (!member) return InteractionHelper.safeEditReply(interaction, { content: '❌ I could not find that server member.' });
 
     const guildId = interaction.guildId;
     const [economy, level, levelingConfig, leaderboard] = await Promise.all([
@@ -148,7 +203,7 @@ export default {
       .filter(entry => Number.isFinite(entry.requiredLevel) && member.roles.cache.has(entry.roleId))
       .sort((a, b) => b.requiredLevel - a.requiredLevel);
     const rankRole = roleEntries[0] ? interaction.guild.roles.cache.get(roleEntries[0].roleId) : null;
-    const rank = rankRole?.name || 'Recruit';
+    const rank = cleanText(rankRole?.name || 'Recruit') || 'Recruit';
     const leaderboardRank = leaderboard.findIndex(entry => entry.userId === targetUser.id) + 1;
 
     const day = todayKey();
@@ -156,14 +211,14 @@ export default {
     let voiceMs = Number(activity?.voiceMs) || 0;
     const activeVoiceSession = await client.db.get(`guild:${guildId}:profileVoiceSession:${targetUser.id}`, null);
     if (activeVoiceSession?.startedAt && member.voice?.channelId) {
-      const manilaParts = new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit',
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit',
       }).formatToParts(new Date());
-      const part = type => manilaParts.find(item => item.type === type)?.value;
-      const manilaMidnight = Date.UTC(Number(part('year')), Number(part('month')) - 1, Number(part('day'))) - 8 * 60 * 60 * 1000;
-      voiceMs += Math.max(0, Date.now() - Math.max(Number(activeVoiceSession.startedAt), manilaMidnight));
+      const get = type => parts.find(item => item.type === type)?.value;
+      const midnight = Date.UTC(Number(get('year')), Number(get('month')) - 1, Number(get('day'))) - 8 * 60 * 60 * 1000;
+      voiceMs += Math.max(0, Date.now() - Math.max(Number(activeVoiceSession.startedAt), midnight));
     }
-    const messagesToday = Number(activity?.messages) || 0;
+
     const clanList = await client.db.get(`guild:${guildId}:clans`, []);
     const clans = Array.isArray(clanList) ? clanList : [];
     const memberClan = clans.find(clan => clan?.status === 'approved' && (
@@ -171,11 +226,14 @@ export default {
       String(clan.viceLeaderId || '') === targetUser.id ||
       (Array.isArray(clan.memberIds) && clan.memberIds.map(String).includes(targetUser.id))
     ));
-    const clanName = memberClan?.name ? String(memberClan.name) : 'None';
+    const clanName = cleanText(memberClan?.name || 'None') || 'None';
 
     const image = await renderProfile({
-      member, level, economy, bankLimit: getMaxBankCapacity({ ...economy, level: level.level }),
-      rank, leaderboardRank, voiceMs, messagesToday, clanName,
+      member, level, economy,
+      bankLimit: getMaxBankCapacity({ ...economy, level: level.level }),
+      rank, leaderboardRank, voiceMs,
+      messagesToday: Number(activity?.messages) || 0,
+      clanName,
     });
     const attachment = new AttachmentBuilder(image, { name: 'barracks-profile.png' });
     return InteractionHelper.safeEditReply(interaction, { files: [attachment] });
