@@ -88,8 +88,12 @@ async function manageClanShop(interaction, client) {
   if (!interaction.guildId) {
     return interaction.reply({ content: 'The Clan Shop can only be used inside a server.', flags: MessageFlags.Ephemeral });
   }
-  if (interaction.user.id !== interaction.guild.ownerId) {
-    return interaction.reply({ content: '❌ Only the **server owner** can manage the Clan Shop.', flags: MessageFlags.Ephemeral });
+  const member = interaction.member;
+  const managerRoleIds = ['1466364437622423694', '988075359700418590'];
+  const isClanShopManager = interaction.user.id === interaction.guild.ownerId
+    || managerRoleIds.some(roleId => member?.roles?.cache?.has(roleId));
+  if (!isClanShopManager) {
+    return interaction.reply({ content: '❌ You need the **Server Manager** role or be the server owner to manage the Clan Shop.', flags: MessageFlags.Ephemeral });
   }
 
   const action = interaction.options.getSubcommand();
@@ -147,8 +151,11 @@ export async function handleClanShopPrefixCommand(message, client) {
     return true;
   }
 
-  if (message.author.id !== message.guild.ownerId) {
-    await message.reply('❌ Only the **server owner** can manage Clan Shop items.');
+  const managerRoleIds = ['1466364437622423694', '988075359700418590'];
+  const canManageShop = message.author.id === message.guild.ownerId
+    || managerRoleIds.some(roleId => message.member?.roles?.cache?.has(roleId));
+  if (!canManageShop) {
+    await message.reply('❌ You need the **Server Manager** role or be the server owner to manage Clan Shop items.');
     return true;
   }
 
