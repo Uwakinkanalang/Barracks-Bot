@@ -28,6 +28,97 @@ import {
 const MESSAGE_XP_RATE_LIMIT_ATTEMPTS = 12;
 const MESSAGE_XP_RATE_LIMIT_WINDOW_MS = 10000;
 
+const LRCLIB_API = 'https://lrclib.net/api';
+const LYRICS_REQUEST_TIMEOUT_MS = 10000;
+
+async function requestLrclib(path) {
+  const response = await fetch(`${LRCLIB_API}${path}`, {
+    headers: { 'User-Agent': 'Barracks-Bot/2.1.0 (https://github.com/Uwakinkanalang/Barracks-Bot)' },
+    signal: AbortSignal.timeout(LYRICS_REQUEST_TIMEOUT_MS),
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`LRCLIB returned HTTP ${response.status}`);
+  return response.json();
+}
+
+function normalizeLyricsText(record) {
+  if (record?.plainLyrics?.trim()) return record.plainLyrics.trim();
+  if (record?.syncedLyrics?.trim()) {
+    return record.syncedLyrics
+      .split(/\\r?\\n/)
+      .map(line => line.replace(/^\\[\\d{1,2}:\\d{2}(?:\\.\\d{1,3})?\\]\\s*/, '').trim())
+      .filter(Boolean)
+      .join('\\n');
+  }
+  return '';
+}
+
+async function handleLyricsPrefix(message, client, query) {
+  await message.channel.sendTyping().catch(() => {});
+  let record = null;
+  let trackTitle = query;
+  let artistName = '';
+
+  if (!query) {
+    const player = client.riffy?.players?.get(message.guild.id);
+    const info = player?.current?.info;
+    if (!info?.title) {
+      await message.reply('🎵 Nothing is playing. Use `b!lyrics <song title>` to search lyrics, or play a song first.');
+      return;
+    }
+
+    trackTitle = info.title;
+    artistName = info.author || '';
+    const params = new URLSearchParams({
+      track_name: trackTitle,
+      artist_name: artistName,
+    });
+    if (info.albumName || info.album) params.set('album_name', info.albumName || info.album);
+    if (Number.isFinite(info.length) && info.length > 0) params.set('duration', String(Math.round(info.length / 1000)));
+    record = await requestLrclib(`/get?${params.toString()}`);
+  }
+
+  if (!record) {
+    const params = new URLSearchParams({ q: query || `${trackTitle} ${artistName}`.trim() });
+    const results = await requestLrclib(`/search?${params.toString()}`);
+    record = Array.isArray(results)
+      ? results.find(item => item.plainLyrics?.trim() || item.syncedLyrics?.trim())
+      : null;
+  }
+
+  const lyrics = normalizeLyricsText(record);
+  if (!record || !lyrics) {
+    await message.reply(`❌ I couldn't find lyrics for **${trackTitle || query}**. Try `b!lyrics <song title>`.`);
+    return;
+  }
+
+  const displayTitle = record.trackName || trackTitle || 'Lyrics';
+  const displayArtist = record.artistName || artistName || 'Unknown artist';
+  const maxChunk = 1800;
+  const chunks = [];
+  let remaining = lyrics;
+  while (remaining.length > 0 && chunks.length < 10) {
+    if (remaining.length <= maxChunk) {
+      chunks.push(remaining);
+      break;
+    }
+    let splitAt = remaining.lastIndexOf('\\n', maxChunk);
+    if (splitAt < maxChunk * 0.5) splitAt = maxChunk;
+    chunks.push(remaining.slice(0, splitAt));
+    remaining = remaining.slice(splitAt).replace(/^\\n+/, '');
+  }
+  if (remaining.length > 0) chunks[chunks.length - 1] += '\\n\\n… lyrics shortened to fit Discord message limits.';
+
+  for (let i = 0; i < chunks.length; i++) {
+    const embed = new EmbedBuilder()
+      .setColor(0x3D7A4A)
+      .setTitle(i === 0 ? `🎵 ${displayTitle}` : `🎵 ${displayTitle} — continued`)
+      .setDescription(chunks[i])
+      .setFooter({ text: `Lyrics via LRCLIB • ${displayArtist}` });
+    await message.channel.send({ embeds: [embed] });
+  }
+}
+
 export default {
   name: Events.MessageCreate,
   async execute(message, client) {
@@ -56,6 +147,17 @@ async function handlePrefixCommand(message, client) {
     const prefix = guildConfig?.prefix || getCommandPrefix();
 
     const trimmedContent = message.content.trim();
+
+    const lyricsMatch = trimmedContent.match(/^b!lyrics(?:\\s+([\\s\\S]+))?$/i);
+    if (lyricsMatch) {
+      try {
+        await handleLyricsPrefix(message, client, lyricsMatch[1]?.trim() || '');
+      } catch (error) {
+        logger.warn('Lyrics command failed:', error);
+        await message.reply('❌ Lyrics lookup is temporarily unavailable. Please try again in a moment.').catch(() => {});
+      }
+      return;
+    }
 
     if (/^b!play\s+/i.test(trimmedContent)) {
       if (!isMusicPoolEnabled()) {
