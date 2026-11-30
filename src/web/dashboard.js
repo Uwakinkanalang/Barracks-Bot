@@ -11,6 +11,8 @@ import { getCommandAccessSnapshot, disableCommand, enableCommand, isProtectedCom
 import { getAllBirthdays } from '../services/birthdayService.js';
 import { registerGiveawayDashboardRoutes } from './giveawayDashboard.js';
 import mathCommand from '../commands/Fun/math.js';
+import { startPokemonGameFromDashboard } from '../events/pokemonGame.js';
+import { startHeroGuessFromDashboard } from '../events/dotaHeroGame.js';
 
 const SESSION_TTL_SECONDS = 60 * 60 * 12;
 const DASHBOARD_STAFF_KEY = 'dashboard:staff_accounts';
@@ -783,7 +785,7 @@ export function registerDashboardRoutes(app, bot) {
       const leveling = await getLevelingConfig(bot, guild.id);
       const channels = guild.channels.cache.filter(ch => ch.isTextBased?.() && !ch.isThread?.()).map(ch => ({ id: ch.id, name: ch.name })).sort((a,b)=>a.name.localeCompare(b.name));
       return res.json({
-        games: { dotaEnabled: games.dotaEnabled !== false, dotaReward: Number(games.dotaReward) || 1000, pokemonEnabled: games.pokemonEnabled !== false, pokemonReward: Number(games.pokemonReward) || 1000, mathChannelId: games.mathChannelId || '' },
+        games: { dotaEnabled: games.dotaEnabled !== false, dotaReward: Number(games.dotaReward) || 1000, pokemonEnabled: games.pokemonEnabled !== false, pokemonReward: Number(games.pokemonReward) || 1000, mathChannelId: games.mathChannelId || '', pokemonChannelId: games.pokemonChannelId || '', dotaChannelId: games.dotaChannelId || '' },
         counting: { enabled: counting.enabled, channelId: counting.channelId, system: counting.system, nextNumber: counting.nextNumber, currentStreak: counting.currentStreak, bestStreak: counting.bestStreak },
         leveling: { enabled: leveling.enabled, xpMin: Number(leveling.xpRange?.min ?? leveling.xpPerMessage?.min ?? 15), xpMax: Number(leveling.xpRange?.max ?? leveling.xpPerMessage?.max ?? 25), xpCooldown: Number(leveling.xpCooldown ?? 60), xpMultiplier: Number(leveling.xpMultiplier ?? 1), voiceXpEnabled: leveling.voiceXpEnabled !== false, voiceXpPerMinute: Number(leveling.voiceXpPerMinute ?? 5) },
         channels
@@ -807,6 +809,14 @@ export function registerDashboardRoutes(app, bot) {
           if (body.games[key] !== undefined) {
             if (typeof body.games[key] !== 'boolean') return res.status(400).json({ error: key + ' must be true or false.' });
             next[key] = body.games[key];
+          }
+        }
+        for (const [field, configKey, label] of [['pokemonChannelId','pokemonChannelId','Pokémon Guess'],['dotaChannelId','dotaChannelId','Hero Guess']]) {
+          if (body.games[field] !== undefined) {
+            const id = body.games[field] ? String(body.games[field]) : '';
+            const channel = id ? guild.channels.cache.get(id) : null;
+            if (id && (!channel || !channel.isTextBased?.() || channel.isThread?.())) return res.status(400).json({ error: 'Select a valid text channel for ' + label + '.' });
+            next[configKey] = id;
           }
         }
         if (body.games.mathChannelId !== undefined) {
@@ -899,6 +909,28 @@ export function registerDashboardRoutes(app, bot) {
       return res.json({ ok: true, channelId: channel.id, difficulty });
     } catch (error) {
       return res.status(500).json({ error: error?.message || 'Could not start b!math.' });
+    }
+  });
+
+  app.post('/api/dashboard/games-activities/guess/start', async (req, res) => {
+    const secret = process.env.DASHBOARD_SESSION_SECRET;
+    if (!secret || !validAccessToken(req, secret)) return res.status(401).json({ error: 'Unauthorized' });
+    const guild = bot.guilds.cache.get(DASHBOARD_GUILD_ID);
+    if (!guild) return res.status(503).json({ error: 'Barracks server is not available.' });
+    try {
+      const type = String(req.body?.game || '').toLowerCase();
+      if (!['pokemon','hero'].includes(type)) return res.status(400).json({ error: 'Choose Pokémon Guess or Hero Guess.' });
+      const config = await bot.db.get('guild:' + guild.id + ':games:config', {});
+      const channelId = String(type === 'pokemon' ? config.pokemonChannelId || '' : config.dotaChannelId || '');
+      const channel = channelId ? guild.channels.cache.get(channelId) : null;
+      if (!channel || !channel.isTextBased?.() || channel.isThread?.()) return res.status(400).json({ error: 'Choose and save a channel for this guessing game first.' });
+      if ((type === 'pokemon' && config.pokemonEnabled === false) || (type === 'hero' && config.dotaEnabled === false)) return res.status(400).json({ error: 'Enable this guessing game in Games & Activities first.' });
+      const reward = Number(type === 'pokemon' ? config.pokemonReward : config.dotaReward) || 1000;
+      if (type === 'pokemon') await startPokemonGameFromDashboard(bot, channel, reward);
+      else await startHeroGuessFromDashboard(bot, channel, reward);
+      return res.json({ ok: true, game: type, channelId });
+    } catch (error) {
+      return res.status(500).json({ error: error?.message || 'Could not start guessing game.' });
     }
   });
 
