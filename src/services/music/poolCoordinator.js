@@ -27,15 +27,42 @@ async function ensureSchema(db) {
     if (!schemaPromise) {
         schemaPromise = db.query(`
             CREATE TABLE IF NOT EXISTS barracks_music_pool_sessions (
-                guild_id TEXT PRIMARY KEY,
+                guild_id TEXT NOT NULL,
                 voice_channel_id TEXT NOT NULL,
                 owner_bot_id TEXT NOT NULL,
                 owner_bot_name TEXT NOT NULL,
                 lease_until TIMESTAMPTZ NOT NULL,
                 last_request_id TEXT,
-                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                PRIMARY KEY (guild_id, voice_channel_id)
             )
-        `).catch((error) => {
+        `).then(async () => {
+            // Migrate the existing guild-only primary key to a guild+voice-channel key.
+            // Serialize this migration because both bot services share the same database.
+            await db.query(`
+                DO $
+                DECLARE
+                    existing_pk TEXT;
+                    existing_def TEXT;
+                BEGIN
+                    PERFORM pg_advisory_xact_lock(hashtextextended('barracks_music_pool_schema', 0));
+                    SELECT conname, pg_get_constraintdef(oid)
+                    INTO existing_pk, existing_def
+                    FROM pg_constraint
+                    WHERE conrelid = 'barracks_music_pool_sessions'::regclass AND contype = 'p';
+
+                    IF existing_pk IS NOT NULL AND existing_def NOT LIKE '%(guild_id, voice_channel_id)%' THEN
+                        EXECUTE format('ALTER TABLE barracks_music_pool_sessions DROP CONSTRAINT %I', existing_pk);
+                        existing_pk := NULL;
+                    END IF;
+
+                    IF existing_pk IS NULL THEN
+                        ALTER TABLE barracks_music_pool_sessions
+                            ADD CONSTRAINT barracks_music_pool_sessions_pkey PRIMARY KEY (guild_id, voice_channel_id);
+                    END IF;
+                END $;
+            `);
+        }).catch((error) => {
             schemaPromise = null;
             throw error;
         });
@@ -64,8 +91,8 @@ export async function claimMusicPoolSession({
         );
 
         const result = await connection.query(
-            'SELECT guild_id, voice_channel_id, owner_bot_id, owner_bot_name, lease_until FROM barracks_music_pool_sessions WHERE guild_id = $1 FOR UPDATE',
-            [String(guildId)],
+            'SELECT guild_id, voice_channel_id, owner_bot_id, owner_bot_name, lease_until FROM barracks_music_pool_sessions WHERE guild_id = $1 AND voice_channel_id = $2 FOR UPDATE',
+            [String(guildId), String(voiceChannelId)],
         );
         const current = result.rows[0];
         const active = current && new Date(current.lease_until).getTime() > Date.now();
@@ -74,22 +101,18 @@ export async function claimMusicPoolSession({
             await connection.query('COMMIT');
             return {
                 granted: false,
-                reason: current.voice_channel_id === String(voiceChannelId) ? 'owned_by_other' : 'other_voice_channel',
+                reason: 'owned_by_other',
                 ownerBotId: current.owner_bot_id,
                 ownerBotName: current.owner_bot_name,
             };
         }
 
-        if (active && current.voice_channel_id !== String(voiceChannelId)) {
-            await connection.query('COMMIT');
-            return { granted: false, reason: 'other_voice_channel', ownerBotId: current.owner_bot_id };
-        }
 
         await connection.query(
             `INSERT INTO barracks_music_pool_sessions
                 (guild_id, voice_channel_id, owner_bot_id, owner_bot_name, lease_until, last_request_id, updated_at)
              VALUES ($1, $2, $3, $4, NOW() + ($5 * INTERVAL '1 second'), $6, NOW())
-             ON CONFLICT (guild_id) DO UPDATE SET
+             ON CONFLICT (guild_id, voice_channel_id) DO UPDATE SET
                 voice_channel_id = EXCLUDED.voice_channel_id,
                 owner_bot_id = EXCLUDED.owner_bot_id,
                 owner_bot_name = EXCLUDED.owner_bot_name,
