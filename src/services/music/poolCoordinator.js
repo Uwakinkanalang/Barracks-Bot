@@ -12,6 +12,17 @@ export function isMusicPoolEnabled() {
     return Boolean(process.env.MUSIC_POOL_DATABASE_URL?.trim());
 }
 
+export async function isMusicPoolSessionOwner({ guildId, voiceChannelId, botId }) {
+    if (!isMusicPoolEnabled() || !guildId || !voiceChannelId || !botId) return false;
+    const db = getPool();
+    await ensureSchema(db);
+    const result = await db.query(
+        'SELECT 1 FROM barracks_music_pool_sessions WHERE guild_id = $1 AND voice_channel_id = $2 AND owner_bot_id = $3 AND lease_until > NOW() LIMIT 1',
+        [String(guildId), String(voiceChannelId), String(botId)],
+    );
+    return result.rowCount > 0;
+}
+
 function getPool() {
     const connectionString = process.env.MUSIC_POOL_DATABASE_URL?.trim();
     if (!connectionString) {
