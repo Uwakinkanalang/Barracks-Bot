@@ -84,10 +84,10 @@ async function handleLyricsPrefix(message, client, query) {
   let lyrics = record.plainLyrics?.trim() || '';
   if (!lyrics && record.syncedLyrics) {
     lyrics = record.syncedLyrics
-      .split(/\\r?\\n/)
+      .split(/\r?\n/)
       .map(line => line.replace(/^\\[\\d{1,2}:\\d{2}(?:\\.\\d{1,3})?\\]\\s*/, '').trim())
       .filter(Boolean)
-      .join('\\n');
+      .join('\n');
   }
   if (!lyrics) {
     await message.reply(`❌ Lyrics are unavailable for **${title}**.`);
@@ -102,10 +102,10 @@ async function handleLyricsPrefix(message, client, query) {
       chunks.push(remaining);
       break;
     }
-    let splitAt = remaining.lastIndexOf('\\n', maxLength);
+    let splitAt = remaining.lastIndexOf('\n', maxLength);
     if (splitAt < maxLength * 0.55) splitAt = maxLength;
     chunks.push(remaining.slice(0, splitAt));
-    remaining = remaining.slice(splitAt).replace(/^\\n+/, '');
+    remaining = remaining.slice(splitAt).replace(/^\n+/, '');
   }
 
   const displayTitle = record.trackName || title;
