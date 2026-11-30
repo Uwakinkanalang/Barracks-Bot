@@ -30,10 +30,9 @@ function formatVoiceTime(ms) {
 // Canvas on minimal Linux images may not have Discord emoji fonts. Keep labels readable.
 function cleanText(value) {
   return String(value ?? '')
-    .replace(/<a?:[a-zA-Z0-9_]+:\\d+>/g, '')
-    .replace(/[\\u{1F000}-\\u{1FAFF}\\u{2600}-\\u{27BF}\\u{FE0F}\\u{200D}]/gu, '')
-    .replace(/[\\u0000-\\u001F]/g, ' ')
-    .replace(/\\s+/g, ' ').trim();
+    .replace(/[\x00-\x1F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function rounded(ctx, x, y, w, h, r, fill, stroke = null, lineWidth = 2) {
