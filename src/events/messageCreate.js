@@ -45,10 +45,10 @@ function normalizeLyricsText(record) {
   if (record?.plainLyrics?.trim()) return record.plainLyrics.trim();
   if (record?.syncedLyrics?.trim()) {
     return record.syncedLyrics
-      .split(/\\r?\\n/)
-      .map(line => line.replace(/^\\[\\d{1,2}:\\d{2}(?:\\.\\d{1,3})?\\]\\s*/, '').trim())
+      .split(/\r?\n/)
+      .map(line => line.replace(/^\[\d{1,2}:\d{2}(?:\.\d{1,3})?\]\s*/, '').trim())
       .filter(Boolean)
-      .join('\\n');
+      .join('\n');
   }
   return '';
 }
@@ -88,7 +88,7 @@ async function handleLyricsPrefix(message, client, query) {
 
   const lyrics = normalizeLyricsText(record);
   if (!record || !lyrics) {
-    await message.reply(`❌ I couldn't find lyrics for **${trackTitle || query}**. Try `b!lyrics <song title>`.`);
+    await message.reply(`❌ I couldn't find lyrics for **${trackTitle || query}**. Try b!lyrics with a song title.`);
     return;
   }
 
@@ -102,12 +102,12 @@ async function handleLyricsPrefix(message, client, query) {
       chunks.push(remaining);
       break;
     }
-    let splitAt = remaining.lastIndexOf('\\n', maxChunk);
+    let splitAt = remaining.lastIndexOf('\n', maxChunk);
     if (splitAt < maxChunk * 0.5) splitAt = maxChunk;
     chunks.push(remaining.slice(0, splitAt));
-    remaining = remaining.slice(splitAt).replace(/^\\n+/, '');
+    remaining = remaining.slice(splitAt).replace(/^\n+/, '');
   }
-  if (remaining.length > 0) chunks[chunks.length - 1] += '\\n\\n… lyrics shortened to fit Discord message limits.';
+  if (remaining.length > 0) chunks[chunks.length - 1] += '\n\n… lyrics shortened to fit Discord message limits.';
 
   for (let i = 0; i < chunks.length; i++) {
     const embed = new EmbedBuilder()
@@ -148,7 +148,7 @@ async function handlePrefixCommand(message, client) {
 
     const trimmedContent = message.content.trim();
 
-    const lyricsMatch = trimmedContent.match(/^b!lyrics(?:\\s+([\\s\\S]+))?$/i);
+    const lyricsMatch = trimmedContent.match(/^b!lyrics(?:\s+([\s\S]+))?$/i);
     if (lyricsMatch) {
       try {
         await handleLyricsPrefix(message, client, lyricsMatch[1]?.trim() || '');
