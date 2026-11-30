@@ -131,12 +131,29 @@ export async function ensurePlayer(client, interaction) {
 
     const guildId = interaction.guild.id;
     const guildData = getGuildMusicData(guildId);
+    const requestedVoiceChannelId = interaction.member.voice.channel.id;
     let player = getPlayer(client, guildId);
+
+    // Riffy keeps one player per guild per bot. If that player is idle in an
+    // old voice channel, safely recreate it in the requester's channel.
+    // Never move or destroy a player that is actively playing or queued.
+    if (player && player.voiceChannel !== requestedVoiceChannelId) {
+        const hasActivePlayback = Boolean(player.playing || player.paused || player.current || player.queue?.length);
+        if (hasActivePlayback) {
+            assertCanControl(interaction.member, player);
+        }
+        try {
+            player.destroy();
+        } catch {
+            // Player may already be disconnected.
+        }
+        player = null;
+    }
 
     if (!player) {
         player = client.riffy.createConnection({
             guildId,
-            voiceChannel: interaction.member.voice.channel.id,
+            voiceChannel: requestedVoiceChannelId,
             textChannel: interaction.channel.id,
             deaf: true,
         });
