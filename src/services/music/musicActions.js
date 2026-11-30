@@ -508,6 +508,11 @@ export async function setTwentyFourSeven(client, interaction, enabled) {
     const guildData = getGuildMusicData(guildId);
     guildData.twentyFourSeven = enabled;
 
+    if (enabled && guildData.voiceEmptyTimeout) {
+        clearTimeout(guildData.voiceEmptyTimeout);
+        guildData.voiceEmptyTimeout = null;
+    }
+
     if (!enabled) {
         if (guildData.idleTimeout) {
             clearTimeout(guildData.idleTimeout);
@@ -561,6 +566,10 @@ export function buildQueueReply(client, guildId, page = 0) {
 }
 
 export async function destroyPlayerSession(client, guildId, player, guildData, { forceDisconnect = false } = {}) {
+    if (guildData.voiceEmptyTimeout) {
+        clearTimeout(guildData.voiceEmptyTimeout);
+        guildData.voiceEmptyTimeout = null;
+    }
     clearUpdateInterval(guildData);
     if (guildData.idleTimeout) {
         clearTimeout(guildData.idleTimeout);
