@@ -196,6 +196,8 @@ export async function joinVoiceChannel(client, interaction) {
 
 export async function playQuery(client, interaction, query) {
     const { player, guildData } = await ensurePlayer(client, interaction);
+    // Only members in the bot's current voice channel may add tracks.
+    assertCanControl(interaction.member, player);
 
     const result = await client.riffy.resolve({
         query,
