@@ -183,7 +183,8 @@ export default {
         return;
       }
 
-      await recordProfileMessage(message, client);\n      await handlePrefixCommand(message, client);
+      await recordProfileMessage(message, client);
+      await handlePrefixCommand(message, client);
 
       await handleLeveling(message, client);
     } catch (error) {
