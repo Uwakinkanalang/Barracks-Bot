@@ -2375,6 +2375,7 @@ function setBirthdayEmbedFields(embed={}){
  for(const [id,value] of Object.entries(values))document.getElementById(id).value=value;
  updateBirthdayEmbedPreview();
 }
+function collectBirthdayEmbedFields(){return [];}
 function collectBirthdayEmbedPayload(){return {title:document.getElementById('birthdayEmbedTitle').value,description:document.getElementById('birthdayEmbedDescription').value,color:document.getElementById('birthdayEmbedColorText').value,author:document.getElementById('birthdayEmbedAuthor').value,authorUrl:document.getElementById('birthdayEmbedAuthorUrl').value,authorIconUrl:document.getElementById('birthdayEmbedAuthorIcon').value,footer:document.getElementById('birthdayEmbedFooter').value,footerIconUrl:document.getElementById('birthdayEmbedFooterIcon').value,imageUrl:document.getElementById('birthdayEmbedImage').value,thumbnailUrl:document.getElementById('birthdayEmbedThumbnail').value,fields:[],timestamp:true};}
 async function loadBirthdaysPanel(){
  const status=document.getElementById('birthdaySettingsStatus');
