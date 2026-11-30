@@ -1,5 +1,5 @@
 export const VOICE_CHANNEL_DENIAL =
-    'You need to be in the same voice channel as the bot to use music controls.';
+    'Someone is using Barracks-Bot in another voice channel. Join the same voice channel to add tracks.';
 
 export function canControlMusic(member, player) {
     const memberChannel = member?.voice?.channel;
