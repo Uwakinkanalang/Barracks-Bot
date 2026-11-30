@@ -6,7 +6,7 @@ import { logger } from '../../utils/logger.js';
 import { getGuildConfig } from '../../services/config/guildConfig.js';
 
 const CONFIG_KEY = (guildId) => `guild:${guildId}:autonick_roles`;
-const DEFAULT_SERVER_MANAGER_ROLE_IDS = ['1466364437622423694'];
+const DEFAULT_SERVER_MANAGER_ROLE_IDS = ['1466364437622423694', '988075359700418590'];
 const normalize = (items) => (Array.isArray(items) ? items : []).filter((x) => x && typeof x.roleId === 'string').map((x) => ({ ...x, prefix: String(x.prefix ?? ''), priority: Number(x.priority) || 0 })).sort((a, b) => b.priority - a.priority);
 
 async function refreshGuildAutoNick(guild, configs, prefixesToStrip = configs.map(entry => entry.prefix)) {
