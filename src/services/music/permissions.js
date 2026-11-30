@@ -1,5 +1,5 @@
 export const VOICE_CHANNEL_DENIAL =
-    'Someone is using Barracks-Bot in another voice channel. Join the same voice channel to add tracks.';
+    'Someone is using Barracks-Bot in another voice channel. Join the same voice channel to add tracks. You can try Barracks Music instead using `b!play [query]`.';
 
 export function canControlMusic(member, player) {
     const memberChannel = member?.voice?.channel;
