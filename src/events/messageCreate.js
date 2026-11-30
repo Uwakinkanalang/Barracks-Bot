@@ -199,6 +199,25 @@ async function handlePrefixCommand(message, client) {
 
     const trimmedContent = message.content.trim();
 
+    const infoMatch = trimmedContent.match(/^b!info(?:\\s+(<@!?\\d+>))?\\s*$/i);
+    if (infoMatch) {
+      const infoCommand = client.commands.get('binfo');
+      if (!infoCommand?.executePrefix) {
+        await message.reply('❌ The Barracks profile is temporarily unavailable.').catch(() => {});
+        return;
+      }
+      const mentionedUserId = infoMatch[1]?.match(/\\d+/)?.[0];
+      const targetUser = mentionedUserId
+        ? await client.users.fetch(mentionedUserId).catch(() => null)
+        : message.author;
+      if (!targetUser) {
+        await message.reply('❌ I could not find that member.').catch(() => {});
+        return;
+      }
+      await infoCommand.executePrefix(message, client, targetUser);
+      return;
+    }
+
     const lyricsMatch = trimmedContent.match(/^b!lyrics(?:\s+([\s\S]+))?$/i);
     if (lyricsMatch) {
       try {
