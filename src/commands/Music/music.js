@@ -99,8 +99,15 @@ export default {
             sub
                 .setName('247')
                 .setDescription('Toggle 24/7 mode (stay in voice channel when idle)')
-                .addBooleanOption((opt) =>
-                    opt.setName('enabled').setDescription('Enable or disable 24/7 mode').setRequired(true),
+                 .addStringOption((opt) =>
+                    opt
+                        .setName('mode')
+                        .setDescription('Choose whether 24/7 mode is enabled or disabled')
+                        .setRequired(true)
+                        .addChoices(
+                            { name: 'Enable', value: 'enabled' },
+                            { name: 'Disable', value: 'disabled' },
+                        ),
                 ),
         ),
 
@@ -175,7 +182,7 @@ export default {
                 break;
             }
             case '247': {
-                const embed = await setTwentyFourSeven(client, interaction, interaction.options.getBoolean('enabled'));
+                const embed = await setTwentyFourSeven(client, interaction, interaction.options.getString('mode') === 'enabled');
                 await replyMusicSuccess(interaction, embed);
                 break;
             }
