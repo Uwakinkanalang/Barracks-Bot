@@ -17,7 +17,7 @@ import { createEmbed } from '../utils/embeds.js';
 import { isCommandEnabled } from '../services/commandAccessService.js';
 import { getItems as getBShopItems, getColorItems as getBShopColorItems, getBoosterColorItems as getBShopBoosterColorItems, buildShopPage as buildBShopPage, buildColorShopPage as buildBShopColorPage, buildBoosterColorShopPage as buildBShopBoosterColorPage } from '../commands/Economy/roleshop.js';
 import { handleClanShopPrefixCommand } from '../commands/Economy/clanshop.js';
-import { handleMusicPoolPrefix, isMusicPoolEnabled } from '../services/music/poolCoordinator.js';
+import { handleMusicPoolPrefix, isMusicPoolEnabled, isMusicPoolSessionOwner } from '../services/music/poolCoordinator.js';
 import {
   getCountingGameConfig,
   saveCountingGameConfig,
@@ -56,8 +56,17 @@ function normalizeLyricsText(record) {
 async function handleLyricsPrefix(message, client, query) {
   const player = client.riffy?.players?.get(message.guild.id);
   const info = player?.current?.info;
-  const title = query || info?.title;
-  const artist = query ? '' : (info?.author || '');
+  if (!info || !player?.voiceChannel) return;
+  if (isMusicPoolEnabled()) {
+    const ownsSession = await isMusicPoolSessionOwner({
+      guildId: message.guild.id,
+      voiceChannelId: player.voiceChannel,
+      botId: client.user.id,
+    }).catch(() => false);
+    if (!ownsSession) return;
+  }
+  const title = query || info.title;
+  const artist = query ? '' : (info.author || '');
 
   if (!title) {
     await message.reply('🎵 Nothing is playing. Use `b!lyrics <song title>` to search for lyrics.');
@@ -65,17 +74,42 @@ async function handleLyricsPrefix(message, client, query) {
   }
 
   await message.channel.sendTyping().catch(() => {});
-  const searchText = [title, artist].filter(Boolean).join(' ');
-  const response = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(searchText)}`, {
-    headers: { 'User-Agent': 'Barracks Music Bot/1.0' },
-    signal: AbortSignal.timeout(10000),
-  });
-  if (!response.ok) throw new Error(`LRCLIB request failed: HTTP ${response.status}`);
-
-  const results = await response.json();
-  const record = Array.isArray(results)
-    ? results.find(item => item.plainLyrics?.trim() || item.syncedLyrics?.trim())
-    : null;
+  const cleanedTitle = String(title)
+    .replace(/\\s*[\\[(](?:official\\s*)?(?:lyrics?|lyric\\s*video|lyric\\s*visualizer|visualizer|audio|music\\s*video|video)[^\\])]*[\\])]/ig, '')
+    .replace(/\\s+(?:ft\\.?|feat\\.?|featuring)\\s+.+$/i, '')
+    .replace(/\\s+/g, ' ')
+    .trim();
+  const searchTerms = [...new Set([
+    [title, artist].filter(Boolean).join(' '),
+    [cleanedTitle, artist].filter(Boolean).join(' '),
+    cleanedTitle,
+  ].map(term => term.trim()).filter(Boolean))];
+  let record = null;
+  let bestScore = -1;
+  const normalize = value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  for (const searchText of searchTerms) {
+    const response = await fetch('https://lrclib.net/api/search?q=' + encodeURIComponent(searchText), {
+      headers: { 'User-Agent': 'Barracks Music Bot/1.0' },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok) {
+      if (response.status === 404) continue;
+      throw new Error('LRCLIB request failed: HTTP ' + response.status);
+    }
+    const results = await response.json();
+    if (!Array.isArray(results)) continue;
+    for (const item of results) {
+      if (!item.plainLyrics?.trim() && !item.syncedLyrics?.trim()) continue;
+      const wanted = normalize(cleanedTitle);
+      const candidate = normalize(item.trackName);
+      let score = candidate === wanted ? 100 : (candidate.includes(wanted) || wanted.includes(candidate) ? 60 : 0);
+      const wantedArtist = normalize(artist);
+      const foundArtist = normalize(item.artistName);
+      if (wantedArtist && foundArtist) score += foundArtist === wantedArtist ? 30 : (foundArtist.includes(wantedArtist) || wantedArtist.includes(foundArtist) ? 15 : 0);
+      if (score > bestScore) { bestScore = score; record = item; }
+    }
+    if (record && bestScore >= 130) break;
+  }
   if (!record) {
     await message.reply(`❌ I couldn't find lyrics for **${title}**.`);
     return;
@@ -113,7 +147,7 @@ async function handleLyricsPrefix(message, client, query) {
   const embeds = chunks.map((chunk, index) => new EmbedBuilder()
     .setColor(0x3D7A4A)
     .setTitle(displayTitle.slice(0, 256))
-    .setDescription(`**Page ${index + 1}/${chunks.length}**\\n\\n${chunk}`)
+    .setDescription(`**Page ${index + 1}/${chunks.length}**\n\n${chunk}`)
     .setFooter({ text: displayArtist.slice(0, 200) }));
 
   await message.reply({ embeds: [embeds[0]] });
