@@ -25,6 +25,28 @@ import {
   recordCorrectCount,
 } from '../services/countingGameService.js';
 
+function getManilaDateKey(timestamp = Date.now()) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Manila', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(new Date(timestamp));
+  const value = type => parts.find(part => part.type === type)?.value;
+  return `${value('year')}-${value('month')}-${value('day')}`;
+}
+
+async function recordProfileMessage(message, client) {
+  try {
+    const day = getManilaDateKey(message.createdTimestamp || Date.now());
+    const key = `guild:${message.guild.id}:profileActivity:${day}:${message.author.id}`;
+    const current = await client.db.get(key, {});
+    await client.db.set(key, {
+      ...current,
+      messages: Math.max(0, Number(current?.messages) || 0) + 1,
+    });
+  } catch (error) {
+    logger.warn('Could not record daily profile message activity:', error);
+  }
+}
+
 const MESSAGE_XP_RATE_LIMIT_ATTEMPTS = 12;
 const MESSAGE_XP_RATE_LIMIT_WINDOW_MS = 10000;
 
@@ -161,7 +183,7 @@ export default {
         return;
       }
 
-      await handlePrefixCommand(message, client);
+      await recordProfileMessage(message, client);\n      await handlePrefixCommand(message, client);
 
       await handleLeveling(message, client);
     } catch (error) {
