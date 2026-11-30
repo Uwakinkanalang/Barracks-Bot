@@ -202,19 +202,18 @@ async function handlePrefixCommand(message, client) {
     const infoMatch = trimmedContent.match(/^b!info(?:\\s+(<@!?\\d+>))?\\s*$/i);
     if (infoMatch) {
       const infoCommand = client.commands.get('binfo');
-      if (!infoCommand?.executePrefix) {
+      if (!infoCommand) {
         await message.reply('❌ The Barracks profile is temporarily unavailable.').catch(() => {});
         return;
       }
-      const mentionedUserId = infoMatch[1]?.match(/\\d+/)?.[0];
-      const targetUser = mentionedUserId
-        ? await client.users.fetch(mentionedUserId).catch(() => null)
-        : message.author;
-      if (!targetUser) {
-        await message.reply('❌ I could not find that member.').catch(() => {});
-        return;
-      }
-      await infoCommand.executePrefix(message, client, targetUser);
+      await executePrefixCommand(
+        infoCommand,
+        message,
+        infoMatch[1] ? [infoMatch[1]] : [],
+        client,
+        prefix,
+        guildConfig,
+      );
       return;
     }
 
