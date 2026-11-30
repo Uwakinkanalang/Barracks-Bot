@@ -519,21 +519,51 @@ export async function setTwentyFourSeven(client, interaction, enabled) {
             guildData.idleTimeout = null;
         }
 
-        const player = client.riffy?.players?.get(guildId);
-        if (player && !player.current && !player.playing && !player.paused) {
-            const voiceChannel = interaction.guild.channels.cache.get(player.voiceChannel);
-            const humans = voiceChannel?.members?.filter((member) => !member.user.bot);
-            if (!humans?.size) {
-                player.destroy();
-            }
+        const player = getPlayer(client, guildId);
+        const voiceChannel = player?.voiceChannel
+            ? interaction.guild.channels.cache.get(player.voiceChannel)
+            : null;
+        const humans = voiceChannel?.members?.filter((member) => !member.user.bot);
+
+        // Turning 24/7 off while already alone must start the empty-channel
+        // grace period immediately; no later voice-state event is guaranteed.
+        if (player && voiceChannel && !humans?.size && !guildData.voiceEmptyTimeout) {
+            const playerVoiceChannelId = player.voiceChannel;
+            guildData.voiceEmptyTimeout = setTimeout(async () => {
+                guildData.voiceEmptyTimeout = null;
+
+                const currentGuildData = getGuildMusicData(guildId);
+                if (currentGuildData.twentyFourSeven) return;
+
+                const currentPlayer = getPlayer(client, guildId);
+                if (!currentPlayer || currentPlayer.voiceChannel !== playerVoiceChannelId) return;
+
+                const currentVoiceChannel = client.channels.cache.get(playerVoiceChannelId);
+                if (!currentVoiceChannel) return;
+
+                const currentHumans = currentVoiceChannel.members.filter((member) => !member.user.bot);
+                if (currentHumans.size > 0) return;
+
+                await destroyPlayerSession(client, guildId, currentPlayer, currentGuildData, { forceDisconnect: true });
+
+                const textChannelId = currentGuildData.playerChannelId || currentPlayer.textChannel;
+                if (textChannelId) {
+                    const channel = client.channels.cache.get(textChannelId);
+                    if (channel) {
+                        channel.send({
+                            embeds: [successEmbed('Left Voice Channel', '24/7 mode was disabled and the voice channel stayed empty for 1 minute. Barracks-Bot has left the call.')],
+                        }).catch(() => null);
+                    }
+                }
+            }, 60_000);
         }
     }
 
     return successEmbed(
         '24/7 Mode',
         enabled
-            ? '24/7 mode enabled. The bot will stay in the voice channel when the queue ends.'
-            : '24/7 mode disabled. The bot will leave immediately when the queue ends.',
+            ? '24/7 mode enabled. Barracks-Bot will stay connected when the voice channel is empty.'
+            : '24/7 mode disabled. If the voice channel is empty, Barracks-Bot will leave after 1 minute.',
     );
 }
 
