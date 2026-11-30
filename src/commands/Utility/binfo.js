@@ -154,7 +154,7 @@ export default {
     const activity = await client.db.get(`guild:${guildId}:profileActivity:${day}:${targetUser.id}`, {});
     const voiceMs = Number(activity?.voiceMs) || 0;
     const messagesToday = Number(activity?.messages) || 0;
-    const clanName = 'Not available';
+    const clanName = 'None';
 
     const image = await renderProfile({
       member, level, economy, bankLimit: getMaxBankCapacity(economy),
