@@ -145,6 +145,11 @@ async function startGame(message, client, reward = DEFAULT_REWARD) {
   }
 }
 
+export async function startHeroGuessFromDashboard(client, channel, reward = DEFAULT_REWARD) {
+  const message = { guild: channel.guild, channel, author: { id: channel.guild.ownerId }, member: channel.guild.members?.me };
+  return startGame(message, client, reward);
+}
+
 async function handleGuess(message, client) {
   const key = gameKey(message.guild.id, message.channel.id);
   const game = activeGames.get(key);
