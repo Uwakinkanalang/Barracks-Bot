@@ -58,102 +58,86 @@ async function handleLyricsPrefix(message, client, query) {
   const info = player?.current?.info;
   if (!info || !player?.voiceChannel) return;
   if (isMusicPoolEnabled()) {
-    const ownsSession = await isMusicPoolSessionOwner({
-      guildId: message.guild.id,
-      voiceChannelId: player.voiceChannel,
-      botId: client.user.id,
-    }).catch(() => false);
+    const ownsSession = await isMusicPoolSessionOwner({ guildId: message.guild.id, voiceChannelId: player.voiceChannel, botId: client.user.id }).catch(() => false);
     if (!ownsSession) return;
   }
-  const title = query || info.title;
-  const artist = query ? '' : (info.author || '');
 
-  if (!title) {
-    await message.reply('🎵 Nothing is playing. Use `b!lyrics <song title>` to search for lyrics.');
+  const rawTitle = String(query || info.title || '').trim();
+  if (!rawTitle) {
+    await message.reply('🎵 Nothing is playing. Use b!lyrics <song title> to search for lyrics.');
     return;
   }
 
-  await message.channel.sendTyping().catch(() => {});
-  const cleanedTitle = String(title)
+  const stripExtras = value => String(value || '')
+    .replace(/\s*\|\s*.*$/, '')
     .replace(/\s*[\[(](?:official\s*)?(?:lyrics?|lyric\s*video|lyric\s*visualizer|visualizer|audio|music\s*video|video)[^\])]*[\])]/ig, '')
-    .replace(/\s+(?:ft\.?|feat\.?|featuring)\s+.+$/i, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  const searchTerms = [...new Set([
-    [title, artist].filter(Boolean).join(' '),
-    [cleanedTitle, artist].filter(Boolean).join(' '),
-    cleanedTitle,
-  ].map(term => term.trim()).filter(Boolean))];
-  let record = null;
-  let bestScore = -1;
-  const normalize = value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    .replace(/\s*[-|]\s*(?:official\s*)?(?:lyrics?|lyric\s*video|lyric\s*visualizer|visualizer|audio|music\s*video|video)\s*$/i, '')
+    .replace(/\s+/g, ' ').trim().replace(/^["'“”]+|["'“”]+$/g, '');
+
+  const parseArtistTitle = value => {
+    const clean = stripExtras(value);
+    const match = clean.match(/^(.+?)\s*[-–—]\s*["'“”]?(.+?)["'“”]?$/);
+    return match ? { artist: match[1].trim(), title: match[2].trim() } : { artist: String(info.author || '').trim(), title: clean };
+  };
+  const parsed = parseArtistTitle(rawTitle);
+  const title = stripExtras(parsed.title);
+  const artist = String(parsed.artist || info.author || '').trim().replace(/\s+(?:ft\.?|feat\.?|featuring)\s+.+$/i, '').trim();
+
+  await message.channel.sendTyping().catch(() => {});
+  const searchTerms = [...new Set([[title, artist].filter(Boolean).join(' '), title, [stripExtras(rawTitle), artist].filter(Boolean).join(' ')].map(x => x.trim()).filter(Boolean))];
+  const normalize = value => String(value || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
+  const targetTitle = normalize(title), targetArtist = normalize(artist);
+  let record = null, bestScore = -1;
+
   for (const searchText of searchTerms) {
     const response = await fetch('https://lrclib.net/api/search?q=' + encodeURIComponent(searchText), {
-      headers: { 'User-Agent': 'Barracks Music Bot/1.0' },
-      signal: AbortSignal.timeout(10000),
+      headers: { 'User-Agent': 'Barracks Music Bot/1.0' }, signal: AbortSignal.timeout(10000),
     });
-    if (!response.ok) {
-      if (response.status === 404) continue;
-      throw new Error('LRCLIB request failed: HTTP ' + response.status);
-    }
+    if (!response.ok) { if (response.status === 404) continue; throw new Error('LRCLIB request failed: HTTP ' + response.status); }
     const results = await response.json();
     if (!Array.isArray(results)) continue;
     for (const item of results) {
       if (!item.plainLyrics?.trim() && !item.syncedLyrics?.trim()) continue;
-      const wanted = normalize(cleanedTitle);
-      const candidate = normalize(item.trackName);
-      let score = candidate === wanted ? 100 : (candidate.includes(wanted) || wanted.includes(candidate) ? 60 : 0);
-      const wantedArtist = normalize(artist);
-      const foundArtist = normalize(item.artistName);
-      if (wantedArtist && foundArtist) score += foundArtist === wantedArtist ? 30 : (foundArtist.includes(wantedArtist) || wantedArtist.includes(foundArtist) ? 15 : 0);
+      const candidateTitle = normalize(item.trackName), candidateArtist = normalize(item.artistName);
+      const wantedWords = targetTitle.split(' ').filter(Boolean), foundWords = new Set(candidateTitle.split(' ').filter(Boolean));
+      const overlap = wantedWords.length ? wantedWords.filter(word => foundWords.has(word)).length / wantedWords.length : 0;
+      let score = candidateTitle === targetTitle ? 100 : candidateTitle.includes(targetTitle) || targetTitle.includes(candidateTitle) ? 75 : Math.round(overlap * 55);
+      if (targetArtist && candidateArtist) score += candidateArtist === targetArtist ? 35 : candidateArtist.includes(targetArtist) || targetArtist.includes(candidateArtist) ? 20 : 0;
       if (score > bestScore) { bestScore = score; record = item; }
     }
     if (record && bestScore >= 130) break;
   }
-  if (!record) {
-    await message.reply(`❌ I couldn't find lyrics for **${title}**.`);
+
+  if (!record || bestScore < 45) {
+    await message.reply('❌ I couldn\\'t find lyrics for **' + title + '** in the lyrics database. Try b!lyrics song title.');
     return;
   }
 
   let lyrics = record.plainLyrics?.trim() || '';
   if (!lyrics && record.syncedLyrics) {
-    lyrics = record.syncedLyrics
-      .split(/\r?\n/)
+    lyrics = record.syncedLyrics.split(/\r?\n/)
       .map(line => line.replace(/^\[\d{1,2}:\d{2}(?:\.\d{1,3})?\]\s*/, '').trim())
-      .filter(Boolean)
-      .join('\n');
+      .filter(Boolean).join('\n');
   }
-  if (!lyrics) {
-    await message.reply(`❌ Lyrics are unavailable for **${title}**.`);
-    return;
-  }
+  if (!lyrics) { await message.reply('❌ Lyrics are unavailable for **' + title + '**.'); return; }
 
   const chunks = [];
   let remaining = lyrics;
   const maxLength = 3600;
   while (remaining.length) {
-    if (remaining.length <= maxLength) {
-      chunks.push(remaining);
-      break;
-    }
+    if (remaining.length <= maxLength) { chunks.push(remaining); break; }
     let splitAt = remaining.lastIndexOf('\n', maxLength);
     if (splitAt < maxLength * 0.55) splitAt = maxLength;
     chunks.push(remaining.slice(0, splitAt));
     remaining = remaining.slice(splitAt).replace(/^\n+/, '');
   }
-
-  const displayTitle = record.trackName || title;
-  const displayArtist = record.artistName || artist || 'Unknown artist';
   const embeds = chunks.map((chunk, index) => new EmbedBuilder()
     .setColor(0x3D7A4A)
-    .setTitle(displayTitle.slice(0, 256))
-    .setDescription(`**Page ${index + 1}/${chunks.length}**\n\n${chunk}`)
-    .setFooter({ text: displayArtist.slice(0, 200) }));
-
+    .setTitle((record.trackName || title).slice(0, 256))
+    .setDescription('**Page ' + (index + 1) + '/' + chunks.length + '**\n\n' + chunk)
+    .setFooter({ text: (record.artistName || artist || 'Unknown artist').slice(0, 200) }));
   await message.reply({ embeds: [embeds[0]] });
-  for (let index = 1; index < embeds.length; index++) {
-    await message.channel.send({ embeds: [embeds[index]] });
-  }
+  for (let index = 1; index < embeds.length; index++) await message.channel.send({ embeds: [embeds[index]] });
 }
 
 export default {
