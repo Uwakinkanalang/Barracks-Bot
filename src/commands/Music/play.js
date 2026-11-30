@@ -13,7 +13,7 @@ export default {
         ),
 
     async prefixExecute(interaction, config, client) {
-        const query = interaction.options.getString('query') || (interaction.options._hoistedOptions || []).map((option) => option.value).join(' ').trim();
+        const query = (interaction.options._hoistedOptions || []).map((option) => option.value).join(' ').trim() || interaction.options.getString('query');
         if (!query) {
             await interaction.reply({ content: 'Usage: `b!play <song name or URL>`' });
             return;
