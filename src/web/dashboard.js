@@ -10,6 +10,7 @@ import { getCountingGameConfig, saveCountingGameConfig } from '../services/count
 import { getCommandAccessSnapshot, disableCommand, enableCommand, isProtectedCommand, isCommandEnabledInConfig } from '../services/commandAccessService.js';
 import { getAllBirthdays } from '../services/birthdayService.js';
 import { registerGiveawayDashboardRoutes } from './giveawayDashboard.js';
+import mathCommand from '../commands/Fun/math.js';
 
 const SESSION_TTL_SECONDS = 60 * 60 * 12;
 const DASHBOARD_STAFF_KEY = 'dashboard:staff_accounts';
@@ -782,7 +783,7 @@ export function registerDashboardRoutes(app, bot) {
       const leveling = await getLevelingConfig(bot, guild.id);
       const channels = guild.channels.cache.filter(ch => ch.isTextBased?.() && !ch.isThread?.()).map(ch => ({ id: ch.id, name: ch.name })).sort((a,b)=>a.name.localeCompare(b.name));
       return res.json({
-        games: { dotaEnabled: games.dotaEnabled !== false, dotaReward: Number(games.dotaReward) || 1000, pokemonEnabled: games.pokemonEnabled !== false, pokemonReward: Number(games.pokemonReward) || 1000 },
+        games: { dotaEnabled: games.dotaEnabled !== false, dotaReward: Number(games.dotaReward) || 1000, pokemonEnabled: games.pokemonEnabled !== false, pokemonReward: Number(games.pokemonReward) || 1000, mathChannelId: games.mathChannelId || '' },
         counting: { enabled: counting.enabled, channelId: counting.channelId, system: counting.system, nextNumber: counting.nextNumber, currentStreak: counting.currentStreak, bestStreak: counting.bestStreak },
         leveling: { enabled: leveling.enabled, xpMin: Number(leveling.xpRange?.min ?? leveling.xpPerMessage?.min ?? 15), xpMax: Number(leveling.xpRange?.max ?? leveling.xpPerMessage?.max ?? 25), xpCooldown: Number(leveling.xpCooldown ?? 60), xpMultiplier: Number(leveling.xpMultiplier ?? 1), voiceXpEnabled: leveling.voiceXpEnabled !== false, voiceXpPerMinute: Number(leveling.voiceXpPerMinute ?? 5) },
         channels
@@ -807,6 +808,12 @@ export function registerDashboardRoutes(app, bot) {
             if (typeof body.games[key] !== 'boolean') return res.status(400).json({ error: key + ' must be true or false.' });
             next[key] = body.games[key];
           }
+        }
+        if (body.games.mathChannelId !== undefined) {
+          const id = body.games.mathChannelId ? String(body.games.mathChannelId) : '';
+          const channel = id ? guild.channels.cache.get(id) : null;
+          if (id && (!channel || !channel.isTextBased?.() || channel.isThread?.())) return res.status(400).json({ error: 'Select a valid text channel for b!math.' });
+          next.mathChannelId = id;
         }
         for (const key of ['dotaReward', 'pokemonReward']) {
           if (body.games[key] !== undefined) {
@@ -871,6 +878,27 @@ export function registerDashboardRoutes(app, bot) {
       return res.json({ ok: true });
     } catch (error) {
       return res.status(500).json({ error: error?.message || 'Could not save games and activities settings.' });
+    }
+  });
+
+  app.post('/api/dashboard/games-activities/math/start', async (req, res) => {
+    const secret = process.env.DASHBOARD_SESSION_SECRET;
+    if (!secret || !validAccessToken(req, secret)) return res.status(401).json({ error: 'Unauthorized' });
+    const guild = bot.guilds.cache.get(DASHBOARD_GUILD_ID);
+    if (!guild) return res.status(503).json({ error: 'Barracks server is not available.' });
+    try {
+      const config = await bot.db.get('guild:' + guild.id + ':games:config', {});
+      const channelId = String(config.mathChannelId || '');
+      const channel = channelId ? guild.channels.cache.get(channelId) : null;
+      if (!channel || !channel.isTextBased?.() || channel.isThread?.()) return res.status(400).json({ error: 'Choose and save a text channel for b!math first.' });
+      if (config.mathEnabled === false) return res.status(400).json({ error: 'Enable b!math before posting a challenge.' });
+      const difficulty = String(req.body?.difficulty || 'easy').toLowerCase();
+      if (!['easy', 'hard'].includes(difficulty)) return res.status(400).json({ error: 'Choose Easy or Hard difficulty.' });
+      const interaction = { guild, guildId: guild.id, channel, _isPrefixCommand: true, _prefixArgs: difficulty === 'hard' ? ['hard'] : [], options: { getString: () => null }, reply: payload => channel.send(payload) };
+      await mathCommand.execute(interaction, {}, bot);
+      return res.json({ ok: true, channelId: channel.id, difficulty });
+    } catch (error) {
+      return res.status(500).json({ error: error?.message || 'Could not start b!math.' });
     }
   });
 
