@@ -161,6 +161,8 @@ export default {
         const cooldownKey = `${guildId}-${userId}`;
         cleanupCooldownEntries();
 
+        // Music voice-state management must run independently of Join-to-Create.
+
         // Re-evaluate the highest-priority configured AutoNick role whenever a member
         // reconnects to voice. This is independent of Join-to-Create configuration.
         if (!oldState.channelId && newState.channelId) {
