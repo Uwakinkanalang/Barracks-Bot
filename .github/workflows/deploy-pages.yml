@@ -9,6 +9,8 @@ on:
       - "404.html"
       - "dashboard/**"
       - ".github/workflows/deploy-pages.yml"
+      - ".github/workflows/deploy-dashboard.yml"
+      - "public/dashboard/**"
   workflow_dispatch:
 
 permissions:
