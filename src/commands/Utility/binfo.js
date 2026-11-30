@@ -118,6 +118,7 @@ async function renderProfile({ member, level, economy, bankLimit, rank, leaderbo
 }
 
 export default {
+  prefixOnly: true,
   data: new SlashCommandBuilder()
     .setName('binfo')
     .setDescription('View a Barracks military profile')
@@ -173,7 +174,7 @@ export default {
     const clanName = memberClan?.name ? String(memberClan.name) : 'None';
 
     const image = await renderProfile({
-      member, level, economy, bankLimit: getMaxBankCapacity(economy),
+      member, level, economy, bankLimit: getMaxBankCapacity({ ...economy, level: level.level }),
       rank, leaderboardRank, voiceMs, messagesToday, clanName,
     });
     const attachment = new AttachmentBuilder(image, { name: 'barracks-profile.png' });
