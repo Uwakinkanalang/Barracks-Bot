@@ -56,9 +56,17 @@ function normalizeLyricsText(record) {
 async function handleLyricsPrefix(message, client, query) {
   const player = client.riffy?.players?.get(message.guild.id);
   const info = player?.current?.info;
-  if (!info || !player?.voiceChannel) return;
+  const memberVoiceChannelId = message.member?.voice?.channelId;
+  // Lyrics only respond from the bot currently playing in the command user's
+  // exact voice channel. Ignore commands from users in another channel.
+  if (!info || !player?.voiceChannel || !memberVoiceChannelId) return;
+  if (String(memberVoiceChannelId) !== String(player.voiceChannel)) return;
   if (isMusicPoolEnabled()) {
-    const ownsSession = await isMusicPoolSessionOwner({ guildId: message.guild.id, voiceChannelId: player.voiceChannel, botId: client.user.id }).catch(() => false);
+    const ownsSession = await isMusicPoolSessionOwner({
+      guildId: message.guild.id,
+      voiceChannelId: player.voiceChannel,
+      botId: client.user.id,
+    }).catch(() => false);
     if (!ownsSession) return;
   }
 
