@@ -5,7 +5,7 @@ import { successEmbed, errorEmbed } from '../../utils/embeds.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 
 const BARRACKS_GUILD_ID = '1137695060096471160';
-const ADDCASH_ALLOWED_ROLE_ID = '1466364437622423694';
+const ADDCASH_ALLOWED_ROLE_IDS = new Set(['1466364437622423694', '988075359700418590']);
 const ADDCASH_ALLOWED_USER_ID = '988075359700418590';
 
 export default {
@@ -35,7 +35,7 @@ export default {
             });
         }
 
-        const hasAllowedRole = interaction.member?.roles?.cache?.has(ADDCASH_ALLOWED_ROLE_ID) ?? false;
+        const hasAllowedRole = [...ADDCASH_ALLOWED_ROLE_IDS].some(roleId => interaction.member?.roles?.cache?.has(roleId));
         const isAllowedUser = interaction.user.id === ADDCASH_ALLOWED_USER_ID;
 
         if (!isBotOwner(interaction.user.id) && !hasAllowedRole && !isAllowedUser) {
