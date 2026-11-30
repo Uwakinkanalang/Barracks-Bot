@@ -74,7 +74,28 @@ export function calculateTotalXp(level, currentXp = 0) {
   return total;
 }
 
+// Short-lived per-process cache shared by /level and /eleaderboard.
+const LEADERBOARD_CACHE_TTL_MS = 30000;
+const leaderboardCache = new Map();
+
 export async function getLeaderboard(client, guildId, limit = 10) {
+  const cached = leaderboardCache.get(guildId);
+  if (cached && Date.now() - cached.createdAt < LEADERBOARD_CACHE_TTL_MS) {
+    return cached.promise.then(entries => entries.slice(0, Math.min(Number.isInteger(limit) && limit > 0 ? limit : 10, 100000)));
+  }
+
+  const promise = fetchLeaderboardUncached(client, guildId);
+  leaderboardCache.set(guildId, { createdAt: Date.now(), promise });
+  try {
+    const entries = await promise;
+    return entries.slice(0, Math.min(Number.isInteger(limit) && limit > 0 ? limit : 10, 100000));
+  } catch (error) {
+    if (leaderboardCache.get(guildId)?.promise === promise) leaderboardCache.delete(guildId);
+    throw error;
+  }
+}
+
+async function fetchLeaderboardUncached(client, guildId) {
   try {
     if (!guildId || typeof guildId !== 'string') {
       throw new TitanBotError(
