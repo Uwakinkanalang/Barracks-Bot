@@ -101,10 +101,14 @@ function drawPanelTitle(ctx, x, y, w, title, accent = C.red) {
 }
 
 function drawRow(ctx, x, y, w, label, value, options = {}) {
-  const { accent = C.white, sub = '', valueSize = 30 } = options;
+  const { accent = C.white, sub = '', valueSize = 30, icon = '' } = options;
   ctx.fillStyle = C.muted;
+  if (icon) {
+    ctx.font = `600 27px ${FONT_FAMILY}`;
+    ctx.fillText(icon, x, y);
+  }
   ctx.font = `500 23px ${FONT_FAMILY}`;
-  ctx.fillText(label, x, y);
+  ctx.fillText(label, x + (icon ? 40 : 0), y);
   const cleanValue = cleanText(value);
   const size = fitText(ctx, cleanValue, w * 0.55, valueSize, 18, '800');
   ctx.font = `800 ${size}px ${FONT_FAMILY}`;
@@ -177,22 +181,22 @@ async function renderProfile({ member, level, economy, bankLimit, rank, leaderbo
   const panelY = 285;
   rounded(ctx, leftX, panelY, leftW, 510, 24, C.panel, '#4B5055', 2);
   rounded(ctx, rightX, panelY, rightW, 510, 24, C.panel, '#4B5055', 2);
-  drawPanelTitle(ctx, leftX + 20, panelY + 18, 420, 'USER STATUS');
-  drawPanelTitle(ctx, rightX + 20, panelY + 18, 420, 'RANK STATS', C.green);
+  drawPanelTitle(ctx, leftX + 20, panelY + 18, 420, '👤 USER STATUS');
+  drawPanelTitle(ctx, rightX + 20, panelY + 18, 420, '🏆 RANK STATS', C.green);
 
   const lx = leftX + 55, lw = leftW - 105;
-  drawRow(ctx, lx, 405, lw, 'Level', String(level.level ?? 0), { accent: C.white, valueSize: 38 });
-  drawRow(ctx, lx, 490, lw, 'bCash Wallet', `₱${Number(economy.wallet || 0).toLocaleString('en-PH')}`, { accent: C.gold, valueSize: 34 });
+  drawRow(ctx, lx, 405, lw, 'Level', String(level.level ?? 0), { accent: C.white, valueSize: 38, icon: '⭐' });
+  drawRow(ctx, lx, 490, lw, 'bCash Wallet', `₱${Number(economy.wallet || 0).toLocaleString('en-PH')}`, { accent: C.gold, valueSize: 34, icon: '🪙' });
   drawRow(ctx, lx, 575, lw, 'Bank Balance', `₱${Number(economy.bank || 0).toLocaleString('en-PH')}`, {
-    accent: C.white, valueSize: 33, sub: `Bank Limit: ₱${Number(bankLimit || 0).toLocaleString('en-PH')}`,
+    accent: C.white, valueSize: 33, icon: '🏦', sub: `Bank Limit: ₱${Number(bankLimit || 0).toLocaleString('en-PH')}`,
   });
-  drawRow(ctx, lx, 675, lw, 'Voice Hour (Today)', formatVoiceTime(voiceMs), { accent: C.blue, valueSize: 34 });
-  drawRow(ctx, lx, 755, lw, 'Sent Message (Today)', Number(messagesToday || 0).toLocaleString('en-PH'), { accent: C.white, valueSize: 34 });
+  drawRow(ctx, lx, 675, lw, 'Voice Hour (Today)', formatVoiceTime(voiceMs), { accent: C.blue, valueSize: 34, icon: '🎙️' });
+  drawRow(ctx, lx, 755, lw, 'Sent Message (Today)', Number(messagesToday || 0).toLocaleString('en-PH'), { accent: C.white, valueSize: 34, icon: '💬' });
 
   const rx = rightX + 55, rw = rightW - 105;
-  drawRow(ctx, rx, 405, rw, 'Rank', rank, { accent: C.red, valueSize: 34 });
-  drawRow(ctx, rx, 505, rw, 'Leaderboard', leaderboardRank > 0 ? `#${leaderboardRank}` : 'Unranked', { accent: C.white, valueSize: 38 });
-  drawRow(ctx, rx, 605, rw, 'Clan', clanName || 'None', { accent: C.green, valueSize: 34 });
+  drawRow(ctx, rx, 405, rw, 'Rank', rank, { accent: C.red, valueSize: 34, icon: '🎖️' });
+  drawRow(ctx, rx, 505, rw, 'Leaderboard', leaderboardRank > 0 ? `#${leaderboardRank}` : 'Unranked', { accent: C.white, valueSize: 38, icon: '🌐' });
+  drawRow(ctx, rx, 605, rw, 'Clan', clanName || 'None', { accent: C.green, valueSize: 34, icon: '🛡️' });
 
   // Bottom identity bar.
   rounded(ctx, 55, 825, WIDTH - 110, 125, 20, '#0E1113', '#41464B', 2);
@@ -200,14 +204,14 @@ async function renderProfile({ member, level, economy, bankLimit, rank, leaderbo
   ctx.fillRect(55, 825, 14, 125);
   ctx.fillStyle = C.white;
   ctx.font = `800 29px ${FONT_FAMILY}`;
-  ctx.fillText('MILITARY RECORD', 100, 878);
+  ctx.fillText('🪖 MILITARY RECORD', 100, 878);
   ctx.fillStyle = C.muted;
   ctx.font = `500 22px ${FONT_FAMILY}`;
   ctx.fillText('SERVE  •  PLAY  •  GROW', 100, 918);
   // Real member join date is displayed inside the record panel (not left blank).
   ctx.fillStyle = C.muted;
   ctx.font = `600 20px ${FONT_FAMILY}`;
-  ctx.fillText('JOINED SERVER', 650, 878);
+  ctx.fillText('📅 JOINED SERVER', 650, 878);
   ctx.fillStyle = C.white;
   const joinedText = formatJoinDate(member.joinedAt);
   ctx.font = `800 ${fitText(ctx, joinedText, 370, 27, 18)}px ${FONT_FAMILY}`;
