@@ -18,6 +18,21 @@ for (const [path, family] of [
   try { if (existsSync(path)) GlobalFonts.registerFromPath(path, family); } catch {}
 }
 
+const avatarCache = new Map();
+const AVATAR_CACHE_TTL_MS = 5 * 60 * 1000;
+
+async function loadCachedAvatar(url) {
+  const cached = avatarCache.get(url);
+  if (cached && Date.now() - cached.createdAt < AVATAR_CACHE_TTL_MS) return cached.promise;
+  const promise = loadImage(url).catch(error => {
+    if (avatarCache.get(url)?.promise === promise) avatarCache.delete(url);
+    throw error;
+  });
+  avatarCache.set(url, { createdAt: Date.now(), promise });
+  if (avatarCache.size > 200) avatarCache.delete(avatarCache.keys().next().value);
+  return promise;
+}
+
 const WIDTH = 1536;
 const HEIGHT = 1024;
 const TZ = 'Asia/Manila';
@@ -85,7 +100,7 @@ function drawRow(ctx, x, y, w, label, value, options = {}) {
   ctx.fillText(label, x, y);
   const cleanValue = cleanText(value);
   const size = fitText(ctx, cleanValue, w * 0.55, valueSize, 18, '800');
-  ctx.font = `800 ${size}px "Noto Sans"`;
+  ctx.font = `800 ${size}px ${FONT_FAMILY}`;
   ctx.textAlign = 'right';
   ctx.fillStyle = accent;
   ctx.fillText(cleanValue, x + w, y);
@@ -123,7 +138,7 @@ async function renderProfile({ member, level, economy, bankLimit, rank, leaderbo
   // Header / identity strip.
   const avatarUrl = member.displayAvatarURL({ extension: 'png', size: 512 });
   try {
-    const avatar = await loadImage(avatarUrl);
+    const avatar = await loadCachedAvatar(avatarUrl);
     ctx.save();
     ctx.beginPath(); ctx.arc(150, 150, 100, 0, Math.PI * 2); ctx.clip();
     ctx.drawImage(avatar, 50, 50, 200, 200);
