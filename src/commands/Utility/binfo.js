@@ -59,11 +59,14 @@ function formatJoinDate(date) {
 }
 
 function readableClanName(value) {
-  // Some clan tags contain decorative emoji/symbol glyphs unavailable in the
-  // Railway canvas font set; strip those to avoid unreadable tofu boxes.
+  // Compatibility-normalize decorative Unicode alphabets (Fraktur, double-
+  // struck, mathematical bold, etc.) into readable plain letters first.
+  // Then remove emoji/symbols and invisible formatting marks that Canvas
+  // fonts may render as square boxes.
   return cleanText(value)
-    .replace(/[\\p{S}\\p{Cf}]/gu, '')
-    .replace(/\\s+/gu, ' ')
+    .normalize('NFKC')
+    .replace(/[\p{S}\p{Cf}]/gu, '')
+    .replace(/\s+/gu, ' ')
     .trim() || 'Clan tag unavailable';
 }
 
