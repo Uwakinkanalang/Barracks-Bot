@@ -1,8 +1,37 @@
 import { SlashCommandBuilder, AttachmentBuilder } from 'discord.js';
-import { createCanvas, loadImage } from '@napi-rs/canvas';
+import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas';
+import { existsSync } from 'node:fs';
+import { logger } from '../../utils/logger.js';
 import { getEconomyData, getMaxBankCapacity } from '../../utils/economy.js';
-import { getUserLevelData, getLevelingConfig, getLeaderboard } from '../../services/leveling/leveling.js';
+import { getUserLevelData, getLevelingConfig } from '../../services/leveling/leveling.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
+
+const FONT_FAMILY = '"Noto Sans", "Noto Emoji", "DejaVu Sans"';
+
+// Register available system fonts explicitly so Skia can render Unicode/emoji glyphs.
+for (const [path, family] of [
+  ['/usr/share/fonts/noto/NotoSans-Regular.ttf', 'Noto Sans'],
+  ['/usr/share/fonts/noto/NotoColorEmoji.ttf', 'Noto Emoji'],
+  ['/usr/share/fonts/noto/NotoEmoji-Regular.ttf', 'Noto Emoji'],
+  ['/usr/share/fonts/TTF/DejaVuSans.ttf', 'DejaVu Sans'],
+]) {
+  try { if (existsSync(path)) GlobalFonts.registerFromPath(path, family); } catch {}
+}
+
+const avatarCache = new Map();
+const AVATAR_CACHE_TTL_MS = 5 * 60 * 1000;
+
+async function loadCachedAvatar(url) {
+  const cached = avatarCache.get(url);
+  if (cached && Date.now() - cached.createdAt < AVATAR_CACHE_TTL_MS) return cached.promise;
+  const promise = loadImage(url).catch(error => {
+    if (avatarCache.get(url)?.promise === promise) avatarCache.delete(url);
+    throw error;
+  });
+  avatarCache.set(url, { createdAt: Date.now(), promise });
+  if (avatarCache.size > 200) avatarCache.delete(avatarCache.keys().next().value);
+  return promise;
+}
 
 const WIDTH = 1536;
 const HEIGHT = 1024;
@@ -46,7 +75,7 @@ function rounded(ctx, x, y, w, h, r, fill, stroke = null, lineWidth = 2) {
 function fitText(ctx, text, maxWidth, startSize, minSize = 17, weight = '700') {
   let size = startSize;
   while (size > minSize) {
-    ctx.font = `${weight} ${size}px "Noto Sans"`;
+    ctx.font = `${weight} ${size}px ${FONT_FAMILY}`;
     if (ctx.measureText(text).width <= maxWidth) break;
     size -= 1;
   }
@@ -60,25 +89,25 @@ function drawPanelTitle(ctx, x, y, w, title, accent = C.red) {
   ctx.moveTo(x + 22, y); ctx.lineTo(x + 46, y); ctx.lineTo(x + 20, y + 58); ctx.lineTo(x, y + 58);
   ctx.closePath(); ctx.fill();
   ctx.fillStyle = C.white;
-  ctx.font = '800 27px "Noto Sans"';
+  ctx.font = `800 27px ${FONT_FAMILY}`;
   ctx.fillText(title, x + 64, y + 38);
 }
 
 function drawRow(ctx, x, y, w, label, value, options = {}) {
   const { accent = C.white, sub = '', valueSize = 30 } = options;
   ctx.fillStyle = C.muted;
-  ctx.font = '500 23px "Noto Sans"';
+  ctx.font = `500 23px ${FONT_FAMILY}`;
   ctx.fillText(label, x, y);
   const cleanValue = cleanText(value);
   const size = fitText(ctx, cleanValue, w * 0.55, valueSize, 18, '800');
-  ctx.font = `800 ${size}px "Noto Sans"`;
+  ctx.font = `800 ${size}px ${FONT_FAMILY}`;
   ctx.textAlign = 'right';
   ctx.fillStyle = accent;
   ctx.fillText(cleanValue, x + w, y);
   ctx.textAlign = 'left';
   if (sub) {
     ctx.fillStyle = '#A8ADB3';
-    ctx.font = '500 17px "Noto Sans"';
+    ctx.font = `500 17px ${FONT_FAMILY}`;
     ctx.textAlign = 'right';
     ctx.fillText(sub, x + w, y + 23);
     ctx.textAlign = 'left';
@@ -109,7 +138,7 @@ async function renderProfile({ member, level, economy, bankLimit, rank, leaderbo
   // Header / identity strip.
   const avatarUrl = member.displayAvatarURL({ extension: 'png', size: 512 });
   try {
-    const avatar = await loadImage(avatarUrl);
+    const avatar = await loadCachedAvatar(avatarUrl);
     ctx.save();
     ctx.beginPath(); ctx.arc(150, 150, 100, 0, Math.PI * 2); ctx.clip();
     ctx.drawImage(avatar, 50, 50, 200, 200);
@@ -120,16 +149,16 @@ async function renderProfile({ member, level, economy, bankLimit, rank, leaderbo
 
   const displayName = cleanText(member.displayName || member.user.username) || member.user.username;
   ctx.fillStyle = C.white;
-  ctx.font = `800 ${fitText(ctx, displayName, 560, 76, 34)}px "Noto Sans"`;
+  ctx.font = `800 ${fitText(ctx, displayName, 560, 76, 34)}px ${FONT_FAMILY}`;
   ctx.fillText(displayName, 300, 115);
   ctx.fillStyle = C.muted;
-  ctx.font = '500 27px "Noto Sans"';
+  ctx.font = `500 27px ${FONT_FAMILY}`;
   ctx.fillText(`@${cleanText(member.user.username)}`, 304, 160);
   ctx.fillStyle = C.green;
-  ctx.font = '800 28px "Noto Sans"';
+  ctx.font = `800 28px ${FONT_FAMILY}`;
   ctx.fillText('BARRACKS MILITARY PROFILE', 304, 211);
   ctx.fillStyle = C.white;
-  ctx.font = '700 24px "Noto Sans"';
+  ctx.font = `700 24px ${FONT_FAMILY}`;
   ctx.textAlign = 'right';
   ctx.fillText('BARRACKS', 1475, 105);
   ctx.fillStyle = C.red;
@@ -163,10 +192,10 @@ async function renderProfile({ member, level, economy, bankLimit, rank, leaderbo
   ctx.fillStyle = C.red;
   ctx.fillRect(55, 825, 14, 125);
   ctx.fillStyle = C.white;
-  ctx.font = '800 29px "Noto Sans"';
+  ctx.font = `800 29px ${FONT_FAMILY}`;
   ctx.fillText('MILITARY RECORD', 100, 878);
   ctx.fillStyle = C.muted;
-  ctx.font = '500 22px "Noto Sans"';
+  ctx.font = `500 22px ${FONT_FAMILY}`;
   ctx.fillText('SERVE  •  PLAY  •  GROW', 100, 918);
   ctx.fillStyle = C.green;
   ctx.fillRect(1195, 895, 220, 6);
@@ -184,19 +213,24 @@ export default {
   category: 'Utility',
 
   async execute(interaction, config, client) {
+    const startedAt = Date.now();
     await InteractionHelper.safeDefer(interaction);
-    const targetUser = interaction.options.getUser('user') || interaction.user;
-    const member = interaction.guild.members.cache.get(targetUser.id)
-      || await interaction.guild.members.fetch(targetUser.id).catch(() => null);
-    if (!member) return InteractionHelper.safeEditReply(interaction, { content: '❌ I could not find that server member.' });
+    if (interaction._isPrefixCommand) {
+      await InteractionHelper.safeReply(interaction, { content: '⏳ Loading your Barracks profile…' });
+    }
+    try {
+      const targetUser = interaction.options.getUser('user') || interaction.user;
+      const member = interaction.guild.members.cache.get(targetUser.id)
+        || await interaction.guild.members.fetch(targetUser.id).catch(() => null);
+      if (!member) return InteractionHelper.safeEditReply(interaction, { content: '❌ I could not find that server member.' });
 
-    const guildId = interaction.guildId;
-    const [economy, level, levelingConfig, leaderboard] = await Promise.all([
-      getEconomyData(client, guildId, targetUser.id),
-      getUserLevelData(client, guildId, targetUser.id),
-      getLevelingConfig(client, guildId),
-      getLeaderboard(client, guildId, 100000),
-    ]);
+      const guildId = interaction.guildId;
+      // Skip the full guild leaderboard scan; use the stored rank snapshot.
+      const [economy, level, levelingConfig] = await Promise.all([
+        getEconomyData(client, guildId, targetUser.id),
+        getUserLevelData(client, guildId, targetUser.id),
+        getLevelingConfig(client, guildId),
+      ]);
 
     const roleEntries = Object.entries(levelingConfig.roleRewards || {})
       .map(([requiredLevel, roleId]) => ({ requiredLevel: Number(requiredLevel), roleId }))
@@ -204,12 +238,15 @@ export default {
       .sort((a, b) => b.requiredLevel - a.requiredLevel);
     const rankRole = roleEntries[0] ? interaction.guild.roles.cache.get(roleEntries[0].roleId) : null;
     const rank = cleanText(rankRole?.name || 'Recruit') || 'Recruit';
-    const leaderboardRank = leaderboard.findIndex(entry => entry.userId === targetUser.id) + 1;
+    const leaderboardRank = Number(level.rank) > 0 ? Number(level.rank) : 0;
 
     const day = todayKey();
-    const activity = await client.db.get(`guild:${guildId}:profileActivity:${day}:${targetUser.id}`, {});
+    const [activity, activeVoiceSession, clanList] = await Promise.all([
+      client.db.get(`guild:${guildId}:profileActivity:${day}:${targetUser.id}`, {}),
+      client.db.get(`guild:${guildId}:profileVoiceSession:${targetUser.id}`, null),
+      client.db.get(`guild:${guildId}:clans`, []),
+    ]);
     let voiceMs = Number(activity?.voiceMs) || 0;
-    const activeVoiceSession = await client.db.get(`guild:${guildId}:profileVoiceSession:${targetUser.id}`, null);
     if (activeVoiceSession?.startedAt && member.voice?.channelId) {
       const parts = new Intl.DateTimeFormat('en-CA', {
         timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit',
@@ -219,7 +256,6 @@ export default {
       voiceMs += Math.max(0, Date.now() - Math.max(Number(activeVoiceSession.startedAt), midnight));
     }
 
-    const clanList = await client.db.get(`guild:${guildId}:clans`, []);
     const clans = Array.isArray(clanList) ? clanList : [];
     const memberClan = clans.find(clan => clan?.status === 'approved' && (
       String(clan.leaderId || '') === targetUser.id ||
@@ -236,6 +272,12 @@ export default {
       clanName,
     });
     const attachment = new AttachmentBuilder(image, { name: 'barracks-profile.png' });
-    return InteractionHelper.safeEditReply(interaction, { files: [attachment] });
+    const result = await InteractionHelper.safeEditReply(interaction, { content: '', files: [attachment] });
+    logger.info(`b!info profile rendered for ${targetUser.id} in ${Date.now() - startedAt}ms`);
+    return result;
+    } catch (error) {
+      logger.error('b!info profile failed:', error);
+      return InteractionHelper.safeEditReply(interaction, { content: '❌ I could not render your Barracks profile right now. Please try again shortly.', files: [] });
+    }
   },
 };
