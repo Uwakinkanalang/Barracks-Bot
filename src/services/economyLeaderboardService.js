@@ -33,7 +33,11 @@ async function getEconomyLeaderboard(client, guildId) {
     return rows;
   })();
 
-  cache.set(guildId, { createdAt: Date.now(), promise });
+  const cacheEntry = { createdAt: Date.now(), promise, rows: null };
+  cache.set(guildId, cacheEntry);
+  promise.then(rows => {
+    if (cache.get(guildId)?.promise === promise) cacheEntry.rows = rows;
+  }).catch(() => {});
   try {
     return await promise;
   } catch (error) {
@@ -42,8 +46,16 @@ async function getEconomyLeaderboard(client, guildId) {
   }
 }
 
-export async function getEconomyRank(client, guildId, userId) {
-  const rows = await getEconomyLeaderboard(client, guildId);
+export function getEconomyRank(client, guildId, userId) {
+  const cached = cache.get(guildId);
+  const now = Date.now();
+  if (!cached || now - cached.createdAt >= CACHE_TTL_MS || !cached.rows) {
+    getEconomyLeaderboard(client, guildId).catch(error => {
+      console.warn('[ECONOMY] Background leaderboard refresh failed:', error?.message);
+    });
+  }
+  const rows = cached?.rows;
+  if (!Array.isArray(rows)) return 0;
   const index = rows.findIndex(row => String(row.userId) === String(userId));
   return index >= 0 ? index + 1 : 0;
 }
