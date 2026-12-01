@@ -136,6 +136,43 @@ function drawRow(ctx, x, y, w, label, value, options = {}) {
   ctx.beginPath(); ctx.moveTo(x, y + 18); ctx.lineTo(x + w, y + 18); ctx.stroke();
 }
 
+async function drawClanRow(ctx, x, y, w, value) {
+  const full = readableClanName(value || 'None');
+  const segments = [...new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(full)].map(item => item.segment);
+  const emojiSegments = segments.filter(segment => /\\p{Extended_Pictographic}/u.test(segment));
+  const plain = segments.filter(segment => !/\\p{Extended_Pictographic}/u.test(segment)).join('').trim() || 'Clan';
+  const iconSize = 32;
+  const gap = emojiSegments.length ? 8 : 0;
+  const plainSize = fitText(ctx, plain, w * 0.48, 34, 18, '800');
+  ctx.font = `800 ${plainSize}px ${FONT_FAMILY}`;
+  const plainWidth = ctx.measureText(plain).width;
+  const emojiImages = [];
+  for (const emoji of emojiSegments.slice(0, 3)) {
+    const codepoints = [...emoji].map(char => char.codePointAt(0).toString(16)).filter(code => code !== 'fe0f').join('-');
+    try {
+      const image = await loadImage(`https://cdn.jsdelivr.net/gh/twitter/twemoji@14.0.2/assets/72x72/${codepoints}.png`);
+      emojiImages.push(image);
+    } catch (error) {
+      logger.debug?.('Could not load clan emoji artwork:', error?.message);
+    }
+  }
+  const imagesWidth = emojiImages.length * iconSize + Math.max(0, emojiImages.length - 1) * 3;
+  const totalWidth = imagesWidth + (emojiImages.length ? gap : 0) + plainWidth;
+  let cursor = x + w - totalWidth;
+  ctx.fillStyle = C.green;
+  ctx.font = `800 ${plainSize}px ${FONT_FAMILY}`;
+  for (const image of emojiImages) {
+    ctx.drawImage(image, cursor, y - iconSize + 3, iconSize, iconSize);
+    cursor += iconSize + 3;
+  }
+  if (emojiImages.length) cursor += gap - 3;
+  ctx.fillText(plain, cursor, y);
+  ctx.textAlign = 'left';
+  ctx.strokeStyle = '#353A40';
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(x, y + 18); ctx.lineTo(x + w, y + 18); ctx.stroke();
+}
+
 async function renderProfile({ member, level, economy, bankLimit, rank, leaderboardRank, economyRank, voiceMs, messagesToday, clanName }) {
   const canvas = createCanvas(WIDTH, HEIGHT);
   const ctx = canvas.getContext('2d');
@@ -207,7 +244,7 @@ async function renderProfile({ member, level, economy, bankLimit, rank, leaderbo
   drawRow(ctx, rx, 405, rw, 'Rank', rank, { accent: C.red, valueSize: 34, icon: '🎖️' });
   drawRow(ctx, rx, 505, rw, 'Level Leaderboard', leaderboardRank > 0 ? `#${leaderboardRank}` : 'Updating…', { accent: C.white, valueSize: 38, icon: '🌐' });
   drawRow(ctx, rx, 605, rw, 'Economy Rank', economyRank > 0 ? `#${economyRank}` : 'Updating…', { accent: C.gold, valueSize: 38, icon: '🪙' });
-  drawRow(ctx, rx, 705, rw, 'Clan', clanName || 'None', { accent: C.green, valueSize: 34, icon: '🛡️' });
+  await drawClanRow(ctx, rx, 705, rw, clanName || 'None');
 
   // Bottom identity bar.
   rounded(ctx, 55, 825, WIDTH - 110, 125, 20, '#0E1113', '#41464B', 2);
