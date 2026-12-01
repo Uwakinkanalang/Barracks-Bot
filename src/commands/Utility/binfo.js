@@ -50,6 +50,13 @@ function todayKey() {
   return `${get('year')}-${get('month')}-${get('day')}`;
 }
 
+function formatJoinDate(date) {
+  if (!date || Number.isNaN(new Date(date).getTime())) return 'Date unavailable';
+  return new Intl.DateTimeFormat('en-PH', {
+    day: '2-digit', month: 'short', year: 'numeric', timeZone: TZ,
+  }).format(new Date(date));
+}
+
 function formatVoiceTime(ms) {
   const minutes = Math.max(0, Math.floor(ms / 60000));
   const hours = Math.floor(minutes / 60);
@@ -183,7 +190,7 @@ async function renderProfile({ member, level, economy, bankLimit, rank, leaderbo
   drawRow(ctx, lx, 755, lw, 'Sent Message (Today)', Number(messagesToday || 0).toLocaleString('en-PH'), { accent: C.white, valueSize: 34 });
 
   const rx = rightX + 55, rw = rightW - 105;
-  drawRow(ctx, rx, 405, rw, 'Military Rank', rank, { accent: C.red, valueSize: 34 });
+  drawRow(ctx, rx, 405, rw, 'Rank', rank, { accent: C.red, valueSize: 34 });
   drawRow(ctx, rx, 505, rw, 'Leaderboard', leaderboardRank > 0 ? `#${leaderboardRank}` : 'Unranked', { accent: C.white, valueSize: 38 });
   drawRow(ctx, rx, 605, rw, 'Clan', clanName || 'None', { accent: C.green, valueSize: 34 });
 
@@ -197,6 +204,14 @@ async function renderProfile({ member, level, economy, bankLimit, rank, leaderbo
   ctx.fillStyle = C.muted;
   ctx.font = `500 22px ${FONT_FAMILY}`;
   ctx.fillText('SERVE  •  PLAY  •  GROW', 100, 918);
+  // Real member join date is displayed inside the record panel (not left blank).
+  ctx.fillStyle = C.muted;
+  ctx.font = `600 20px ${FONT_FAMILY}`;
+  ctx.fillText('JOINED SERVER', 650, 878);
+  ctx.fillStyle = C.white;
+  const joinedText = formatJoinDate(member.joinedAt);
+  ctx.font = `800 ${fitText(ctx, joinedText, 370, 27, 18)}px ${FONT_FAMILY}`;
+  ctx.fillText(joinedText, 650, 918);
   ctx.fillStyle = C.green;
   ctx.fillRect(1195, 895, 220, 6);
 
