@@ -129,7 +129,7 @@ function drawRow(ctx, x, y, w, label, value, options = {}) {
   ctx.beginPath(); ctx.moveTo(x, y + 18); ctx.lineTo(x + w, y + 18); ctx.stroke();
 }
 
-async function renderProfile({ member, level, economy, bankLimit, rank, leaderboardRank, voiceMs, messagesToday, clanName }) {
+async function renderProfile({ member, level, economy, bankLimit, rank, leaderboardRank, economyRank, voiceMs, messagesToday, clanName }) {
   const canvas = createCanvas(WIDTH, HEIGHT);
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = C.bg;
@@ -196,8 +196,9 @@ async function renderProfile({ member, level, economy, bankLimit, rank, leaderbo
 
   const rx = rightX + 55, rw = rightW - 105;
   drawRow(ctx, rx, 405, rw, 'Rank', rank, { accent: C.red, valueSize: 34, icon: '🎖️' });
-  drawRow(ctx, rx, 505, rw, 'Leaderboard', leaderboardRank > 0 ? `#${leaderboardRank}` : 'Unranked', { accent: C.white, valueSize: 38, icon: '🌐' });
-  drawRow(ctx, rx, 605, rw, 'Clan', clanName || 'None', { accent: C.green, valueSize: 34, icon: '🛡️' });
+  drawRow(ctx, rx, 505, rw, 'Level Leaderboard', leaderboardRank > 0 ? `#${leaderboardRank}` : 'Unranked', { accent: C.white, valueSize: 38, icon: '🌐' });
+  drawRow(ctx, rx, 605, rw, 'Economy Rank', economyRank > 0 ? `#${economyRank}` : 'Unranked', { accent: C.gold, valueSize: 38, icon: '🪙' });
+  drawRow(ctx, rx, 705, rw, 'Clan', clanName || 'None', { accent: C.green, valueSize: 34, icon: '🛡️' });
 
   // Bottom identity bar.
   rounded(ctx, 55, 825, WIDTH - 110, 125, 20, '#0E1113', '#41464B', 2);
@@ -291,7 +292,7 @@ export default {
     const image = await renderProfile({
       member, level, economy,
       bankLimit: getMaxBankCapacity({ ...economy, level: level.level }),
-      rank, leaderboardRank, voiceMs,
+      rank, leaderboardRank, economyRank, voiceMs,
       messagesToday: Number(activity?.messages) || 0,
       clanName,
     });
