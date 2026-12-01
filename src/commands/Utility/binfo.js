@@ -139,8 +139,8 @@ function drawRow(ctx, x, y, w, label, value, options = {}) {
 async function drawClanRow(ctx, x, y, w, value) {
   const full = readableClanName(value || 'None');
   const segments = [...new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(full)].map(item => item.segment);
-  const emojiSegments = segments.filter(segment => /\\p{Extended_Pictographic}/u.test(segment));
-  const plain = segments.filter(segment => !/\\p{Extended_Pictographic}/u.test(segment)).join('').trim() || 'Clan';
+  const emojiSegments = segments.filter(segment => /\p{Extended_Pictographic}/u.test(segment));
+  const plain = segments.filter(segment => !/\p{Extended_Pictographic}/u.test(segment)).join('').trim() || 'Clan';
   const iconSize = 32;
   const gap = emojiSegments.length ? 8 : 0;
   const plainSize = fitText(ctx, plain, w * 0.48, 34, 18, '800');
