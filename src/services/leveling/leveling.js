@@ -75,7 +75,7 @@ export function calculateTotalXp(level, currentXp = 0) {
 }
 
 // Short-lived per-process cache shared by /level and /eleaderboard.
-const LEADERBOARD_CACHE_TTL_MS = 30000;
+const LEADERBOARD_CACHE_TTL_MS = 300000;
 const leaderboardCache = new Map();
 
 // Fast profile-card lookup: use the last completed snapshot immediately and
