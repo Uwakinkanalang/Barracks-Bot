@@ -3,7 +3,8 @@ import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas';
 import { existsSync } from 'node:fs';
 import { logger } from '../../utils/logger.js';
 import { getEconomyData, getMaxBankCapacity } from '../../utils/economy.js';
-import { getUserLevelData, getLevelingConfig } from '../../services/leveling/leveling.js';
+import { getUserLevelData, getLevelingConfig, getLeaderboard } from '../../services/leveling/leveling.js';
+import { getEconomyRank } from '../../services/economyLeaderboardService.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 
 const FONT_FAMILY = '"Noto Sans", "Noto Emoji", "DejaVu Sans"';
@@ -244,11 +245,14 @@ export default {
       if (!member) return InteractionHelper.safeEditReply(interaction, { content: '❌ I could not find that server member.' });
 
       const guildId = interaction.guildId;
-      // Skip the full guild leaderboard scan; use the stored rank snapshot.
-      const [economy, level, levelingConfig] = await Promise.all([
+      // Ranking data is shared through short-lived leaderboard caches. The first
+      // lookup refreshes the cache; subsequent profile requests only read it.
+      const [economy, level, levelingConfig, levelLeaderboard, economyRank] = await Promise.all([
         getEconomyData(client, guildId, targetUser.id),
         getUserLevelData(client, guildId, targetUser.id),
         getLevelingConfig(client, guildId),
+        getLeaderboard(client, guildId, 100000),
+        getEconomyRank(client, guildId, targetUser.id),
       ]);
 
     const roleEntries = Object.entries(levelingConfig.roleRewards || {})
@@ -257,7 +261,8 @@ export default {
       .sort((a, b) => b.requiredLevel - a.requiredLevel);
     const rankRole = roleEntries[0] ? interaction.guild.roles.cache.get(roleEntries[0].roleId) : null;
     const rank = cleanText(rankRole?.name || 'Recruit') || 'Recruit';
-    const leaderboardRank = Number(level.rank) > 0 ? Number(level.rank) : 0;
+    const levelIndex = levelLeaderboard.findIndex(entry => String(entry.userId) === String(targetUser.id));
+    const leaderboardRank = levelIndex >= 0 ? levelIndex + 1 : 0;
 
     const day = todayKey();
     const [activity, activeVoiceSession, clanList] = await Promise.all([
