@@ -7,13 +7,15 @@ import { getUserLevelData, getLevelingConfig, getLeaderboardRank } from '../../s
 import { getEconomyRank } from '../../services/economyLeaderboardService.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 
-const FONT_FAMILY = '"Noto Sans", "Noto Emoji", "DejaVu Sans"';
+const FONT_FAMILY = '"Noto Sans", "Noto Color Emoji", "Noto Emoji", "Noto Sans Symbols 2", "DejaVu Sans"';
 
 // Register available system fonts explicitly so Skia can render Unicode/emoji glyphs.
 for (const [path, family] of [
   ['/usr/share/fonts/noto/NotoSans-Regular.ttf', 'Noto Sans'],
   ['/usr/share/fonts/noto/NotoColorEmoji.ttf', 'Noto Emoji'],
   ['/usr/share/fonts/noto/NotoEmoji-Regular.ttf', 'Noto Emoji'],
+  ['/usr/share/fonts/noto/NotoSansSymbols2-Regular.ttf', 'Noto Sans Symbols 2'],
+  ['/usr/share/fonts/noto/NotoSansSymbols-Regular.ttf', 'Noto Sans Symbols'],
   ['/usr/share/fonts/TTF/DejaVuSans.ttf', 'DejaVu Sans'],
 ]) {
   try { if (existsSync(path)) GlobalFonts.registerFromPath(path, family); } catch {}
@@ -59,17 +61,10 @@ function formatJoinDate(date) {
 }
 
 function readableClanName(value) {
-  // Compatibility-normalize decorative Unicode alphabets (Fraktur, double-
-  // struck, mathematical bold, etc.) into readable plain letters first.
-  // Then remove emoji/symbols and invisible formatting marks that Canvas
-  // fonts may render as square boxes.
-  return cleanText(value)
-    .normalize('NFKC')
-    .replace(/[\p{S}\p{Cf}]/gu, '')
-    .replace(/\s+/gu, ' ')
-    .trim() || 'Clan tag unavailable';
+  // Preserve the clan's exact emoji, symbols, and decorative Unicode.
+  // Noto fonts are installed in Railway and registered above for Skia.
+  return cleanText(value) || 'Clan tag unavailable';
 }
-
 function formatVoiceTime(ms) {
   const minutes = Math.max(0, Math.floor(ms / 60000));
   const hours = Math.floor(minutes / 60);
