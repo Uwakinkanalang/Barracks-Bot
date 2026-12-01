@@ -78,6 +78,22 @@ export function calculateTotalXp(level, currentXp = 0) {
 const LEADERBOARD_CACHE_TTL_MS = 30000;
 const leaderboardCache = new Map();
 
+// Fast profile-card lookup: use the last completed snapshot immediately and
+// refresh it in the background when missing or stale.
+export function getLeaderboardRank(client, guildId, userId) {
+  const cached = leaderboardCache.get(guildId);
+  const now = Date.now();
+  if (!cached || now - cached.createdAt >= LEADERBOARD_CACHE_TTL_MS || !cached.entries) {
+    getLeaderboard(client, guildId, 100000).catch(error => {
+      logger.warn('Background leaderboard refresh failed for profile rank:', error?.message);
+    });
+  }
+  const entries = cached?.entries;
+  if (!Array.isArray(entries)) return 0;
+  const index = entries.findIndex(entry => String(entry.userId) === String(userId));
+  return index >= 0 ? index + 1 : 0;
+}
+
 export async function getLeaderboard(client, guildId, limit = 10) {
   const cached = leaderboardCache.get(guildId);
   if (cached && Date.now() - cached.createdAt < LEADERBOARD_CACHE_TTL_MS) {
@@ -85,7 +101,11 @@ export async function getLeaderboard(client, guildId, limit = 10) {
   }
 
   const promise = fetchLeaderboardUncached(client, guildId);
-  leaderboardCache.set(guildId, { createdAt: Date.now(), promise });
+  const cacheEntry = { createdAt: Date.now(), promise, entries: null };
+  leaderboardCache.set(guildId, cacheEntry);
+  promise.then(entries => {
+    if (leaderboardCache.get(guildId)?.promise === promise) cacheEntry.entries = entries;
+  }).catch(() => {});
   try {
     const entries = await promise;
     return entries.slice(0, Math.min(Number.isInteger(limit) && limit > 0 ? limit : 10, 100000));
