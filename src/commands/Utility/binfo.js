@@ -30,8 +30,9 @@ function formatVoiceTime(ms) {
 // Canvas on minimal Linux images may not have Discord emoji fonts. Keep labels readable.
 function cleanText(value) {
   return String(value ?? '')
-    .replace(/[\x00-\x1F]/g, ' ')
-    .replace(/\s+/g, ' ')
+    .normalize('NFC')
+    .replace(/[\x00-\x1F\x7F]/g, ' ')
+    .replace(/\s+/gu, ' ')
     .trim();
 }
 
@@ -45,7 +46,7 @@ function rounded(ctx, x, y, w, h, r, fill, stroke = null, lineWidth = 2) {
 function fitText(ctx, text, maxWidth, startSize, minSize = 17, weight = '700') {
   let size = startSize;
   while (size > minSize) {
-    ctx.font = `${weight} ${size}px "DejaVu Sans"`;
+    ctx.font = `${weight} ${size}px "Noto Sans"`;
     if (ctx.measureText(text).width <= maxWidth) break;
     size -= 1;
   }
@@ -59,25 +60,25 @@ function drawPanelTitle(ctx, x, y, w, title, accent = C.red) {
   ctx.moveTo(x + 22, y); ctx.lineTo(x + 46, y); ctx.lineTo(x + 20, y + 58); ctx.lineTo(x, y + 58);
   ctx.closePath(); ctx.fill();
   ctx.fillStyle = C.white;
-  ctx.font = '800 27px "DejaVu Sans"';
+  ctx.font = '800 27px "Noto Sans"';
   ctx.fillText(title, x + 64, y + 38);
 }
 
 function drawRow(ctx, x, y, w, label, value, options = {}) {
   const { accent = C.white, sub = '', valueSize = 30 } = options;
   ctx.fillStyle = C.muted;
-  ctx.font = '500 23px "DejaVu Sans"';
+  ctx.font = '500 23px "Noto Sans"';
   ctx.fillText(label, x, y);
   const cleanValue = cleanText(value);
   const size = fitText(ctx, cleanValue, w * 0.55, valueSize, 18, '800');
-  ctx.font = `800 ${size}px "DejaVu Sans"`;
+  ctx.font = `800 ${size}px "Noto Sans"`;
   ctx.textAlign = 'right';
   ctx.fillStyle = accent;
   ctx.fillText(cleanValue, x + w, y);
   ctx.textAlign = 'left';
   if (sub) {
     ctx.fillStyle = '#A8ADB3';
-    ctx.font = '500 17px "DejaVu Sans"';
+    ctx.font = '500 17px "Noto Sans"';
     ctx.textAlign = 'right';
     ctx.fillText(sub, x + w, y + 23);
     ctx.textAlign = 'left';
@@ -119,16 +120,16 @@ async function renderProfile({ member, level, economy, bankLimit, rank, leaderbo
 
   const displayName = cleanText(member.displayName || member.user.username) || member.user.username;
   ctx.fillStyle = C.white;
-  ctx.font = `800 ${fitText(ctx, displayName, 560, 76, 34)}px "DejaVu Sans"`;
+  ctx.font = `800 ${fitText(ctx, displayName, 560, 76, 34)}px "Noto Sans"`;
   ctx.fillText(displayName, 300, 115);
   ctx.fillStyle = C.muted;
-  ctx.font = '500 27px "DejaVu Sans"';
+  ctx.font = '500 27px "Noto Sans"';
   ctx.fillText(`@${cleanText(member.user.username)}`, 304, 160);
   ctx.fillStyle = C.green;
-  ctx.font = '800 28px "DejaVu Sans"';
+  ctx.font = '800 28px "Noto Sans"';
   ctx.fillText('BARRACKS MILITARY PROFILE', 304, 211);
   ctx.fillStyle = C.white;
-  ctx.font = '700 24px "DejaVu Sans"';
+  ctx.font = '700 24px "Noto Sans"';
   ctx.textAlign = 'right';
   ctx.fillText('BARRACKS', 1475, 105);
   ctx.fillStyle = C.red;
@@ -162,10 +163,10 @@ async function renderProfile({ member, level, economy, bankLimit, rank, leaderbo
   ctx.fillStyle = C.red;
   ctx.fillRect(55, 825, 14, 125);
   ctx.fillStyle = C.white;
-  ctx.font = '800 29px "DejaVu Sans"';
+  ctx.font = '800 29px "Noto Sans"';
   ctx.fillText('MILITARY RECORD', 100, 878);
   ctx.fillStyle = C.muted;
-  ctx.font = '500 22px "DejaVu Sans"';
+  ctx.font = '500 22px "Noto Sans"';
   ctx.fillText('SERVE  •  PLAY  •  GROW', 100, 918);
   ctx.fillStyle = C.green;
   ctx.fillRect(1195, 895, 220, 6);
