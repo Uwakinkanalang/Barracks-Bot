@@ -19,20 +19,6 @@ for (const [path, family] of [
   try { if (existsSync(path)) GlobalFonts.registerFromPath(path, family); } catch {}
 }
 
-const BARRACKS_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="360" viewBox="0 0 720 360">
-<rect width="720" height="360" fill="#07090B"/>
-<g fill="none" stroke="#F5F6F7" stroke-width="24" stroke-linejoin="miter">
-<path d="M48 160 L360 22 L672 160 L590 160 L590 120 L360 56 L130 120 L130 160 Z"/>
-</g>
-<g fill="#F5F6F7"><rect x="292" y="90" width="34" height="70"/><rect x="343" y="78" width="34" height="82"/><rect x="394" y="90" width="34" height="70"/></g>
-<text x="360" y="255" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="104" font-weight="900" letter-spacing="-5" fill="#F5F6F7" stroke="#16191C" stroke-width="3" paint-order="stroke">BARRACKS</text>
-<path d="M80 280 H280 L360 325 L440 280 H640" fill="none" stroke="#E51B23" stroke-width="18" stroke-linejoin="miter"/>
-</svg>`;
-const barracksLogoPromise = loadImage(Buffer.from(BARRACKS_LOGO_SVG)).catch(error => {
-  logger.warn('Could not load Barracks profile logo:', error?.message);
-  return null;
-});
-
 const avatarCache = new Map();
 const AVATAR_CACHE_TTL_MS = 5 * 60 * 1000;
 
@@ -70,6 +56,15 @@ function formatJoinDate(date) {
   return new Intl.DateTimeFormat('en-PH', {
     day: '2-digit', month: 'short', year: 'numeric', timeZone: TZ,
   }).format(new Date(date));
+}
+
+function readableClanName(value) {
+  // Some clan tags contain decorative emoji/symbol glyphs unavailable in the
+  // Railway canvas font set; strip those to avoid unreadable tofu boxes.
+  return cleanText(value)
+    .replace(/[\\p{S}\\p{Cf}]/gu, '')
+    .replace(/\\s+/gu, ' ')
+    .trim() || 'Clan tag unavailable';
 }
 
 function formatVoiceTime(ms) {
@@ -183,11 +178,14 @@ async function renderProfile({ member, level, economy, bankLimit, rank, leaderbo
   ctx.fillStyle = C.green;
   ctx.font = `800 28px ${FONT_FAMILY}`;
   ctx.fillText('BARRACKS MILITARY PROFILE', 304, 211);
-  // Official Barracks logo in the upper-right header.
-  try {
-    const barracksLogo = await barracksLogoPromise;
-    if (barracksLogo) ctx.drawImage(barracksLogo, 1190, 32, 270, 135);
-  } catch {}
+  // Keep the header branding text-only as requested.
+  ctx.fillStyle = C.white;
+  ctx.textAlign = 'right';
+  ctx.font = `900 ${fitText(ctx, 'BARRACKS', 300, 52, 34)}px ${FONT_FAMILY}`;
+  ctx.fillText('BARRACKS', 1440, 105);
+  ctx.fillStyle = C.red;
+  ctx.fillRect(1230, 122, 210, 5);
+  ctx.textAlign = 'left';
 
 
   // Section cards, modeled on the supplied military profile reference.
@@ -195,8 +193,8 @@ async function renderProfile({ member, level, economy, bankLimit, rank, leaderbo
   const panelY = 285;
   rounded(ctx, leftX, panelY, leftW, 510, 24, C.panel, '#4B5055', 2);
   rounded(ctx, rightX, panelY, rightW, 510, 24, C.panel, '#4B5055', 2);
-  drawPanelTitle(ctx, leftX + 20, panelY + 18, 420, '👤 USER STATUS');
-  drawPanelTitle(ctx, rightX + 20, panelY + 18, 420, '🏆 RANK STATS', C.green);
+  drawPanelTitle(ctx, leftX + 20, panelY + 18, 420, 'USER STATUS');
+  drawPanelTitle(ctx, rightX + 20, panelY + 18, 420, 'RANK STATS', C.green);
 
   const lx = leftX + 55, lw = leftW - 105;
   drawRow(ctx, lx, 405, lw, 'Level', String(level.level ?? 0), { accent: C.white, valueSize: 38, icon: '⭐' });
@@ -219,7 +217,7 @@ async function renderProfile({ member, level, economy, bankLimit, rank, leaderbo
   ctx.fillRect(55, 825, 14, 125);
   ctx.fillStyle = C.white;
   ctx.font = `800 29px ${FONT_FAMILY}`;
-  ctx.fillText('🪖 MILITARY RECORD', 100, 878);
+  ctx.fillText('MILITARY RECORD', 100, 878);
   // Removed the old 'Serve • Play • Grow' slogan from the profile card.
   // Real member join date is displayed inside the record panel (not left blank).
   ctx.fillStyle = C.muted;
@@ -297,7 +295,7 @@ export default {
       String(clan.viceLeaderId || '') === targetUser.id ||
       (Array.isArray(clan.memberIds) && clan.memberIds.map(String).includes(targetUser.id))
     ));
-    const clanName = cleanText(memberClan?.name || 'None') || 'None';
+    const clanName = memberClan ? readableClanName(memberClan.name || memberClan.tag || 'Clan') : 'None';
 
     const image = await renderProfile({
       member, level, economy,
