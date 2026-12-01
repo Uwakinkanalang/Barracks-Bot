@@ -141,7 +141,19 @@ async function drawClanRow(ctx, x, y, w, value) {
   ctx.textAlign = 'left';
   ctx.fillStyle = '#A8ADB3';
   ctx.font = `500 26px ${FONT_FAMILY}`;
-  ctx.fillText('Clan', x, y);
+  // Dedicated vector shield symbol for Clan; independent of emoji fonts.
+  ctx.save();
+  ctx.translate(x + 2, y - 24);
+  ctx.beginPath();
+  ctx.moveTo(13, 0); ctx.lineTo(25, 5); ctx.lineTo(23, 20);
+  ctx.quadraticCurveTo(20, 28, 13, 32);
+  ctx.quadraticCurveTo(6, 28, 3, 20); ctx.lineTo(1, 5); ctx.closePath();
+  ctx.fillStyle = '#A8ADB3'; ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = '#D5DCE3'; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(7, 13); ctx.lineTo(12, 18); ctx.lineTo(20, 9);
+  ctx.strokeStyle = '#30363D'; ctx.lineWidth = 2.5; ctx.stroke();
+  ctx.restore();
+  ctx.fillText('Clan', x + 40, y);
 
   const full = readableClanName(value || 'None');
   const segments = [...new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(full)].map(item => item.segment);
