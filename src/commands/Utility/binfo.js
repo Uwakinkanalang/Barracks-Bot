@@ -3,7 +3,7 @@ import { createCanvas, loadImage, GlobalFonts } from '@napi-rs/canvas';
 import { existsSync } from 'node:fs';
 import { logger } from '../../utils/logger.js';
 import { getEconomyData, getMaxBankCapacity } from '../../utils/economy.js';
-import { getUserLevelData, getLevelingConfig, getLeaderboard } from '../../services/leveling/leveling.js';
+import { getUserLevelData, getLevelingConfig, getLeaderboardRank } from '../../services/leveling/leveling.js';
 import { getEconomyRank } from '../../services/economyLeaderboardService.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 
@@ -196,8 +196,8 @@ async function renderProfile({ member, level, economy, bankLimit, rank, leaderbo
 
   const rx = rightX + 55, rw = rightW - 105;
   drawRow(ctx, rx, 405, rw, 'Rank', rank, { accent: C.red, valueSize: 34, icon: '🎖️' });
-  drawRow(ctx, rx, 505, rw, 'Level Leaderboard', leaderboardRank > 0 ? `#${leaderboardRank}` : 'Unranked', { accent: C.white, valueSize: 38, icon: '🌐' });
-  drawRow(ctx, rx, 605, rw, 'Economy Rank', economyRank > 0 ? `#${economyRank}` : 'Unranked', { accent: C.gold, valueSize: 38, icon: '🪙' });
+  drawRow(ctx, rx, 505, rw, 'Level Leaderboard', leaderboardRank > 0 ? `#${leaderboardRank}` : 'Updating…', { accent: C.white, valueSize: 38, icon: '🌐' });
+  drawRow(ctx, rx, 605, rw, 'Economy Rank', economyRank > 0 ? `#${economyRank}` : 'Updating…', { accent: C.gold, valueSize: 38, icon: '🪙' });
   drawRow(ctx, rx, 705, rw, 'Clan', clanName || 'None', { accent: C.green, valueSize: 34, icon: '🛡️' });
 
   // Bottom identity bar.
@@ -252,8 +252,8 @@ export default {
         getEconomyData(client, guildId, targetUser.id),
         getUserLevelData(client, guildId, targetUser.id),
         getLevelingConfig(client, guildId),
-        getLeaderboard(client, guildId, 100000),
-        getEconomyRank(client, guildId, targetUser.id),
+        Promise.resolve(getLeaderboardRank(client, guildId, targetUser.id)),
+        Promise.resolve(getEconomyRank(client, guildId, targetUser.id)),
       ]);
 
     const roleEntries = Object.entries(levelingConfig.roleRewards || {})
@@ -262,8 +262,7 @@ export default {
       .sort((a, b) => b.requiredLevel - a.requiredLevel);
     const rankRole = roleEntries[0] ? interaction.guild.roles.cache.get(roleEntries[0].roleId) : null;
     const rank = cleanText(rankRole?.name || 'Recruit') || 'Recruit';
-    const levelIndex = levelLeaderboard.findIndex(entry => String(entry.userId) === String(targetUser.id));
-    const leaderboardRank = levelIndex >= 0 ? levelIndex + 1 : 0;
+    const leaderboardRank = Number(levelLeaderboard) > 0 ? Number(levelLeaderboard) : 0;
 
     const day = todayKey();
     const [activity, activeVoiceSession, clanList] = await Promise.all([
