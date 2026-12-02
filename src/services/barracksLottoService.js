@@ -193,7 +193,7 @@ export async function handleLottoPurchaseModal(interaction, client) {
     return true;
   }
   const rawQuantity = interaction.fields.getTextInputValue('ticket_quantity').trim();
-  if (!/^\\d{1,3}$/.test(rawQuantity)) {
+  if (!/^\d{1,3}$/.test(rawQuantity)) {
     await interaction.reply({ content: 'Enter a whole number from 1 to 100 tickets.', ephemeral: true });
     return true;
   }
