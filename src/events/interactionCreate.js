@@ -1829,6 +1829,11 @@ export default {
             }, interactionTraceContext));
           }
         } else if (interaction.isModalSubmit()) {
+          if (interaction.customId === 'barracksLotto:purchase') {
+            const { handleLottoPurchaseModal } = await import('../services/barracksLottoService.js');
+            await handleLottoPurchaseModal(interaction, client);
+            return;
+          }
           if (interaction.customId.startsWith('tournament:modal:')) {
             await interaction.deferReply({ flags: MessageFlags.Ephemeral });
             const [, , action, tournamentId] = interaction.customId.split(':');
