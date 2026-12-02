@@ -1,4 +1,4 @@
-import { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
+import { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ModalBuilder, LabelBuilder, TextInputBuilder, TextInputStyle } from 'discord.js';
 import { randomInt } from 'node:crypto';
 import { getEconomyData, setEconomyData } from '../utils/economy.js';
 
@@ -32,8 +32,8 @@ export function buildLottoPanel(state) {
     .setDescription(
       '**TRY YOUR LUCK, SOLDIER!**\n' +
       'Join the draw, collect your tickets, and stand a chance to claim the prize.\n\n' +
-      '🎟️ **One click = one ticket**\n' +
-      '🪖 **Multiple entries are allowed**\n' +
+      '🎟️ **Choose how many tickets to buy**\n' +
+      '🪖 **Review the total cost before confirming**\n' +
       '🏆 **Winner is selected randomly**'    )
     .addFields(
       { name: '💰 Current Jackpot', value: `₱${Number(state.jackpot || 0).toLocaleString()} bCash`, inline: true },
@@ -148,22 +148,25 @@ export async function handleLottoButton(interaction, client) {
     const state = await getLottoState(client, guildId);
     if (Date.now() >= Number(state.nextDrawAt || 0)) await settleDraw(client, guildId, state);
     if (action === 'enter') {
-      const account = await getEconomyData(client, guildId, interaction.user.id);
-      if ((Number(account.wallet) || 0) < LOTTO_PRICE) {
-        await interaction.reply({ content: `Not enough bCash in your wallet. You need **₱${LOTTO_PRICE.toLocaleString()}**. Your wallet: **₱${(Number(account.wallet) || 0).toLocaleString()}**.`, ephemeral: true });
-        return true;
-      }
-      account.wallet -= LOTTO_PRICE;
-      if (!await setEconomyData(client, guildId, interaction.user.id, account)) {
-        await interaction.reply({ content: 'Your entry could not be saved. No bCash was deducted.', ephemeral: true });
-        return true;
-      }
-      state.tickets.push({ userId: interaction.user.id, enteredAt: Date.now() });
-      state.jackpot += Math.floor(LOTTO_PRICE * 0.90);
-      state.houseTotal = (state.houseTotal || 0) + Math.floor(LOTTO_PRICE * 0.10);
-      await save(client, guildId, state);
-      await interaction.reply({ content: `🎟️ **Entry confirmed!** You purchased 1 Barracks Lotto ticket for **₱${LOTTO_PRICE.toLocaleString()}**.\nYour remaining wallet: **₱${account.wallet.toLocaleString()}**. Good luck, soldier!`, ephemeral: true });
-      await refreshPanel(client, guildId, state);
+      const modal = new ModalBuilder()
+        .setCustomId('barracksLotto:purchase')
+        .setTitle('Barracks Lotto — Buy Tickets')
+        .addLabelComponents(
+          new LabelBuilder()
+            .setLabel('How many tickets?')
+            .setDescription(`Each ticket costs ₱${LOTTO_PRICE.toLocaleString()} bCash. Maximum 100 tickets per purchase.`)
+            .setTextInputComponent(
+              new TextInputBuilder()
+                .setCustomId('ticket_quantity')
+                .setStyle(TextInputStyle.Short)
+                .setPlaceholder('e.g. 5')
+                .setMinLength(1)
+                .setMaxLength(3)
+                .setRequired(true)
+            )
+        );
+      await interaction.showModal(modal);
+      return true;
     } else if (action === 'mine') {
       const count = state.tickets.filter(ticket => ticket.userId === interaction.user.id).length;
       await interaction.reply({ content: `🎟️ You currently have **${count}** ticket(s) in this draw.`, ephemeral: true });
@@ -181,6 +184,67 @@ export async function handleLottoButton(interaction, client) {
     return true;
   } finally { locks.delete(guildId); }
 }
+export async function handleLottoPurchaseModal(interaction, client) {
+  if (interaction.customId !== 'barracksLotto:purchase') return false;
+  const guildId = interaction.guildId;
+  if (!guildId) {
+    await interaction.reply({ content: 'This purchase can only be made inside a server.', ephemeral: true });
+    return true;
+  }
+  const rawQuantity = interaction.fields.getTextInputValue('ticket_quantity').trim();
+  if (!/^\\d{1,3}$/.test(rawQuantity)) {
+    await interaction.reply({ content: 'Enter a whole number from 1 to 100 tickets.', ephemeral: true });
+    return true;
+  }
+  const quantity = Number(rawQuantity);
+  if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > 100) {
+    await interaction.reply({ content: 'You can purchase between 1 and 100 tickets at a time.', ephemeral: true });
+    return true;
+  }
+  if (locks.has(guildId)) {
+    await interaction.reply({ content: 'The lotto is processing. Please try your purchase again in a moment.', ephemeral: true });
+    return true;
+  }
+  locks.add(guildId);
+  try {
+    const state = await getLottoState(client, guildId);
+    if (Date.now() >= Number(state.nextDrawAt || 0)) await settleDraw(client, guildId, state);
+    const totalCost = quantity * LOTTO_PRICE;
+    const account = await getEconomyData(client, guildId, interaction.user.id);
+    const wallet = Number(account.wallet) || 0;
+    if (wallet < totalCost) {
+      await interaction.reply({
+        content: `Not enough bCash for ${quantity} ticket(s). Total cost: **₱${totalCost.toLocaleString()}**. Your wallet: **₱${wallet.toLocaleString()}**.`,
+        ephemeral: true,
+      });
+      return true;
+    }
+    account.wallet = wallet - totalCost;
+    if (!await setEconomyData(client, guildId, interaction.user.id, account)) {
+      await interaction.reply({ content: 'Your purchase could not be saved. No bCash was deducted.', ephemeral: true });
+      return true;
+    }
+    const enteredAt = Date.now();
+    for (let i = 0; i < quantity; i++) state.tickets.push({ userId: interaction.user.id, enteredAt });
+    state.jackpot += Math.floor(totalCost * 0.90);
+    state.houseTotal = (state.houseTotal || 0) + Math.floor(totalCost * 0.10);
+    await save(client, guildId, state);
+    await interaction.reply({
+      content: `🎟️ **Lotto purchase confirmed!**\nTickets: **${quantity}**\nTotal paid: **₱${totalCost.toLocaleString()} bCash**\nWallet remaining: **₱${account.wallet.toLocaleString()} bCash**\nGood luck, soldier!`,
+      ephemeral: true,
+    });
+    await refreshPanel(client, guildId, state);
+    return true;
+  } catch (error) {
+    console.error('[LOTTO] Ticket purchase modal failed:', error);
+    if (interaction.deferred || interaction.replied) await interaction.followUp({ content: 'Something went wrong processing your ticket purchase. Please contact staff if bCash was affected.', ephemeral: true }).catch(() => {});
+    else await interaction.reply({ content: 'Something went wrong. Please try again later.', ephemeral: true }).catch(() => {});
+    return true;
+  } finally {
+    locks.delete(guildId);
+  }
+}
+
 export async function createLottoPanel(message, client) {
   const state = await getLottoState(client, message.guild.id);
   if (Date.now() >= Number(state.nextDrawAt || 0)) state.nextDrawAt = getNextLottoDrawAt();
