@@ -4,6 +4,7 @@ import { getEconomyData, setEconomyData } from '../utils/economy.js';
 
 export const LOTTO_PRICE = 20000;
 export const LOTTO_STARTING_JACKPOT = 1000000;
+export const LOTTO_HOUSE_SHARE = 0.15;
 const LOTTO_DRAW_HOUR = 20; // 8:00 PM Philippines time
 const LOTTO_SCHEDULE_VERSION = 2;
 
@@ -174,7 +175,7 @@ export async function handleLottoButton(interaction, client) {
       const lines = (state.winners || []).map((winner, index) => winner.winnerId ? `**${index + 1}.** <@!${winner.winnerId}> — ₱${Number(winner.prize).toLocaleString()} (${winner.entries} entries)` : `**${index + 1}.** No winner — no entries were submitted.`);
       await interaction.reply({ content: lines.length ? `🏆 **Previous Barracks Lotto Winners**\n${lines.join('\n')}` : 'No previous winners yet, soldier.', ephemeral: true });
     } else if (action === 'info') {
-      await interaction.reply({ content: `🎟️ **Barracks Lotto Rules**\n• Each ticket costs **₱${LOTTO_PRICE.toLocaleString()} bCash**.\n• Click Enter Lotto to buy one ticket.\n• You may enter multiple times.\n• Draw happens daily at **8:00 PM Philippines Time (PHT)**.\n• 90% of ticket sales goes into the jackpot; 10% is retained by the house.\n• The winner is selected randomly and paid automatically to their wallet.\n• Entries are final and non-refundable.`, ephemeral: true });
+      await interaction.reply({ content: `🎟️ **Barracks Lotto Rules**\n• Each ticket costs **₱${LOTTO_PRICE.toLocaleString()} bCash**.\n• Click Enter Lotto and choose how many tickets to buy.\n• 85% of ticket sales goes into the jackpot; 15% is retained by the house.\n• Draw happens daily at **8:00 PM Philippines Time (PHT)**.\n• The winner is selected randomly and paid automatically to their wallet.\n• Entries are final and non-refundable.`, ephemeral: true });
     }
     return true;
   } catch (error) {
@@ -226,8 +227,8 @@ export async function handleLottoPurchaseModal(interaction, client) {
     }
     const enteredAt = Date.now();
     for (let i = 0; i < quantity; i++) state.tickets.push({ userId: interaction.user.id, enteredAt });
-    state.jackpot += Math.floor(totalCost * 0.90);
-    state.houseTotal = (state.houseTotal || 0) + Math.floor(totalCost * 0.10);
+    state.jackpot += Math.floor(totalCost * (1 - LOTTO_HOUSE_SHARE));
+    state.houseTotal = (state.houseTotal || 0) + Math.floor(totalCost * LOTTO_HOUSE_SHARE);
     await save(client, guildId, state);
     await interaction.reply({
       content: `🎟️ **Lotto purchase confirmed!**\nTickets: **${quantity}**\nTotal paid: **₱${totalCost.toLocaleString()} bCash**\nWallet remaining: **₱${account.wallet.toLocaleString()} bCash**\nGood luck, soldier!`,
