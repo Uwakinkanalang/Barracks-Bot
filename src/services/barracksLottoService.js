@@ -5,17 +5,29 @@ import { getEconomyData, setEconomyData } from '../utils/economy.js';
 export const LOTTO_PRICE = 20000;
 export const LOTTO_STARTING_JACKPOT = 1000000;
 export const LOTTO_HOUSE_SHARE = 0.15;
-const LOTTO_DRAW_HOUR = 20; // 8:00 PM Philippines time
-const LOTTO_SCHEDULE_VERSION = 2;
-
-function getNextLottoDrawAt(now = Date.now()) {
+const LOTTO_SCHEDULE_VERSION = 3;
+export const LOTTO_DEFAULT_CONFIG = Object.freeze({ ticketPrice: LOTTO_PRICE, startingJackpot: LOTTO_STARTING_JACKPOT, houseShare: LOTTO_HOUSE_SHARE, drawHour: 20, drawMinute: 0, announcementChannelId: '1573015325174268015', managerRoleId: '1466364437622423694' });
+function normalizeLottoConfig(value = {}) {
+  const config = { ...LOTTO_DEFAULT_CONFIG, ...(value || {}) };
+  config.ticketPrice = Math.max(1, Math.floor(Number(config.ticketPrice) || LOTTO_PRICE));
+  config.startingJackpot = Math.max(0, Math.floor(Number(config.startingJackpot) || 0));
+  config.houseShare = Math.min(0.95, Math.max(0, Number(config.houseShare)));
+  config.drawHour = Math.min(23, Math.max(0, Math.floor(Number(config.drawHour) || 0)));
+  config.drawMinute = Math.min(59, Math.max(0, Math.floor(Number(config.drawMinute) || 0)));
+  config.announcementChannelId = String(config.announcementChannelId || LOTTO_DEFAULT_CONFIG.announcementChannelId);
+  config.managerRoleId = String(config.managerRoleId || LOTTO_DEFAULT_CONFIG.managerRoleId);
+  return config;
+}
+function getNextLottoDrawAt(config = LOTTO_DEFAULT_CONFIG, now = Date.now()) {
   const manilaNow = new Date(now + 8 * 60 * 60 * 1000);
-  let nextManila = Date.UTC(manilaNow.getUTCFullYear(), manilaNow.getUTCMonth(), manilaNow.getUTCDate(), LOTTO_DRAW_HOUR, 0, 0, 0);
+  let nextManila = Date.UTC(manilaNow.getUTCFullYear(), manilaNow.getUTCMonth(), manilaNow.getUTCDate(), config.drawHour, config.drawMinute, 0, 0);
   if (nextManila <= manilaNow.getTime()) nextManila += 24 * 60 * 60 * 1000;
   return nextManila - 8 * 60 * 60 * 1000;
 }
-const LOTTO_ANNOUNCEMENT_CHANNEL_ID = '1573015325174268015';
 const keyFor = guildId => `guild:${guildId}:barracksLotto`;
+const configKeyFor = guildId => `guild:${guildId}:barracksLottoConfig`;
+export async function getLottoConfig(client, guildId) { return normalizeLottoConfig(await client.db.get(configKeyFor(guildId), LOTTO_DEFAULT_CONFIG)); }
+export async function saveLottoConfig(client, guildId, config) { const normalized = normalizeLottoConfig(config); await client.db.set(configKeyFor(guildId), normalized); return normalized; }
 const locks = new Set();
 
 function freshState() {
@@ -23,6 +35,7 @@ function freshState() {
 }
 
 export function buildLottoPanel(state) {
+  const config = normalizeLottoConfig(state.config);
   const remaining = Math.max(0, state.nextDrawAt - Date.now());
   const hours = Math.floor(remaining / 3600000);
   const minutes = Math.floor((remaining % 3600000) / 60000);
@@ -38,9 +51,9 @@ export function buildLottoPanel(state) {
       '🏆 **Winner is selected randomly**'    )
     .addFields(
       { name: '💰 Current Jackpot', value: `₱${Number(state.jackpot || 0).toLocaleString()} bCash`, inline: true },
-      { name: '🎫 Ticket Cost', value: `₱${LOTTO_PRICE.toLocaleString()} bCash`, inline: true },
+      { name: '🎫 Ticket Cost', value: `₱${config.ticketPrice.toLocaleString()} bCash`, inline: true },
       { name: '🎟️ Total Entries', value: String(state.tickets?.length || 0), inline: true },
-      { name: '⏰ Next Draw', value: `**8:00 PM**\n${hours}h ${minutes}m remaining`, inline: true },
+      { name: '⏰ Next Draw', value: `**${String(config.drawHour).padStart(2,'0')}:${String(config.drawMinute).padStart(2,'0')} PHT**\n${hours}h ${minutes}m remaining`, inline: true },
     )
     .setTimestamp();
   if (bannerUrl) embed.setImage(bannerUrl);
@@ -55,15 +68,16 @@ export function buildLottoPanel(state) {
 
 export async function getLottoState(client, guildId) {
   const stored = await client.db.get(keyFor(guildId), null);
-  if (!stored) return freshState();
+  if (!stored) { const fresh = freshState(); fresh.config = await getLottoConfig(client, guildId); fresh.nextDrawAt = getNextLottoDrawAt(fresh.config); return fresh; }
   let changed = false;
+  stored.config = await getLottoConfig(client, guildId);
   if (!stored.jackpotBaseInitialized) {
     stored.jackpot = (Number(stored.jackpot) || 0) + LOTTO_STARTING_JACKPOT;
     stored.jackpotBaseInitialized = true;
     changed = true;
   }
   if (stored.drawScheduleVersion !== LOTTO_SCHEDULE_VERSION) {
-    stored.nextDrawAt = getNextLottoDrawAt();
+    stored.nextDrawAt = getNextLottoDrawAt(stored.config);
     stored.drawScheduleVersion = LOTTO_SCHEDULE_VERSION;
     changed = true;
   }
@@ -96,14 +110,14 @@ async function settleDraw(client, guildId, state) {
   state.winners = state.winners.slice(0, 10);
   state.totalDraws = (state.totalDraws || 0) + 1;
   state.tickets = [];
-  state.jackpot = LOTTO_STARTING_JACKPOT;
+  state.jackpot = Number(state.config?.startingJackpot ?? LOTTO_STARTING_JACKPOT);
   state.jackpotBaseInitialized = true;
-  state.nextDrawAt = getNextLottoDrawAt();
+  state.nextDrawAt = getNextLottoDrawAt(state.config);
   await save(client, guildId, state);
 
   // Announce the result in the dedicated Barracks Lotto announcement channel.
   try {
-    const announcementChannel = await client.channels.fetch(LOTTO_ANNOUNCEMENT_CHANNEL_ID).catch(() => null);
+    const announcementChannel = await client.channels.fetch(state.config?.announcementChannelId || LOTTO_DEFAULT_CONFIG.announcementChannelId).catch(() => null);
     if (announcementChannel?.isTextBased()) {
       const latestWinner = state.winners[0];
       const announcement = latestWinner?.winnerId
@@ -175,7 +189,7 @@ export async function handleLottoButton(interaction, client) {
       const lines = (state.winners || []).map((winner, index) => winner.winnerId ? `**${index + 1}.** <@!${winner.winnerId}> — ₱${Number(winner.prize).toLocaleString()} (${winner.entries} entries)` : `**${index + 1}.** No winner — no entries were submitted.`);
       await interaction.reply({ content: lines.length ? `🏆 **Previous Barracks Lotto Winners**\n${lines.join('\n')}` : 'No previous winners yet, soldier.', ephemeral: true });
     } else if (action === 'info') {
-      await interaction.reply({ content: `🎟️ **Barracks Lotto Rules**\n• Each ticket costs **₱${LOTTO_PRICE.toLocaleString()} bCash**.\n• Click Enter Lotto and choose how many tickets to buy.\n• 85% of ticket sales goes into the jackpot; 15% is retained by the house.\n• Draw happens daily at **8:00 PM Philippines Time (PHT)**.\n• The winner is selected randomly and paid automatically to their wallet.\n• Entries are final and non-refundable.`, ephemeral: true });
+      await interaction.reply({ content: `🎟️ **Barracks Lotto Rules**\n• Each ticket costs **₱${Number(state.config?.ticketPrice ?? LOTTO_PRICE).toLocaleString()} bCash**.\n• Click Enter Lotto and choose how many tickets to buy.\n• ${Math.round((1-Number(state.config?.houseShare ?? LOTTO_HOUSE_SHARE))*100)}% of ticket sales goes into the jackpot; ${Math.round(Number(state.config?.houseShare ?? LOTTO_HOUSE_SHARE)*100)}% is retained by the house.\n• Draw happens daily at **${String(state.config?.drawHour ?? 20).padStart(2,'0')}:${String(state.config?.drawMinute ?? 0).padStart(2,'0')} PHT**.\n• The winner is selected randomly and paid automatically to their wallet.\n• Entries are final and non-refundable.`, ephemeral: true });
     }
     return true;
   } catch (error) {
@@ -210,7 +224,7 @@ export async function handleLottoPurchaseModal(interaction, client) {
   try {
     const state = await getLottoState(client, guildId);
     if (Date.now() >= Number(state.nextDrawAt || 0)) await settleDraw(client, guildId, state);
-    const totalCost = quantity * LOTTO_PRICE;
+    const totalCost = quantity * Number(state.config?.ticketPrice ?? LOTTO_PRICE);
     const account = await getEconomyData(client, guildId, interaction.user.id);
     const wallet = Number(account.wallet) || 0;
     if (wallet < totalCost) {
@@ -227,8 +241,9 @@ export async function handleLottoPurchaseModal(interaction, client) {
     }
     const enteredAt = Date.now();
     for (let i = 0; i < quantity; i++) state.tickets.push({ userId: interaction.user.id, enteredAt });
-    state.jackpot += Math.floor(totalCost * (1 - LOTTO_HOUSE_SHARE));
-    state.houseTotal = (state.houseTotal || 0) + Math.floor(totalCost * LOTTO_HOUSE_SHARE);
+    const houseShare = Number(state.config?.houseShare ?? LOTTO_HOUSE_SHARE);
+    state.jackpot += Math.floor(totalCost * (1 - houseShare));
+    state.houseTotal = (state.houseTotal || 0) + Math.floor(totalCost * houseShare);
     await save(client, guildId, state);
     await interaction.reply({
       content: `🎟️ **Lotto purchase confirmed!**\nTickets: **${quantity}**\nTotal paid: **₱${totalCost.toLocaleString()} bCash**\nWallet remaining: **₱${account.wallet.toLocaleString()} bCash**\nGood luck, soldier!`,
