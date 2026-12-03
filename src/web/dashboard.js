@@ -1635,26 +1635,35 @@ export function registerDashboardRoutes(app, bot) {
           try {
             const payload = { allowedMentions: { parse: [] } };
             const sendAt = new Date(now);
-            const configuredLottoReminderId = await bot.db.get(lottoReminderIdKey(guild.id), null);
-            const isLottoReminder = item.kind === 'barracks-lotto-reminder' || (configuredLottoReminderId && item.id === configuredLottoReminderId);
-            if (isLottoReminder) {
+            const hasLottoTokens = JSON.stringify({content:item.content,embeds:item.embeds}).includes('{lotto.');
+            let lottoValues = null;
+            if (hasLottoTokens) {
               const { getLottoConfig, getLottoState } = await import('../services/barracksLottoService.js');
               const config = await getLottoConfig(bot, guild.id);
               const lotto = await getLottoState(bot, guild.id);
               const drawTime = new Date(Date.UTC(2020, 0, 1, Number(config.drawHour) || 0, Number(config.drawMinute) || 0))
                 .toLocaleTimeString('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' });
-              const values = {
-                jackpot: '₱' + Number(lotto.jackpot || 0).toLocaleString('en-PH'),
-                currentJackpot: '₱' + Number(lotto.jackpot || 0).toLocaleString('en-PH'),
+              const jackpot = '₱' + Number(lotto.jackpot || 0).toLocaleString('en-PH');
+              lottoValues = {
+                jackpot,
+                currentJackpot: jackpot,
                 ticketPrice: '₱' + Number(config.ticketPrice || 0).toLocaleString('en-PH'),
                 drawTime: drawTime + ' PHT'
               };
-              let content = resolveTemplate(item.content, guild, channel, sendAt);
-              content = content.replace(/\{lotto\.(jackpot|currentJackpot|ticketPrice|drawTime)\}/g, (token, key) => values[key] ?? token);
-              content = content.replace(/\\n/g, '\n');
-              payload.content = content;
-            } else if (item.content) payload.content = resolveTemplate(item.content, guild, channel, sendAt);
-            if (Array.isArray(item.embeds) && item.embeds.length) payload.embeds = item.embeds.map(embed => resolveEmbedTemplate(embed, guild, channel, sendAt));
+            }
+            const resolveLottoTokens = value => {
+              if (typeof value === 'string') {
+                let result = value.replace(/\{lotto\.(jackpot|currentJackpot|ticketPrice|drawTime)\}/g, (token, key) => lottoValues?.[key] ?? token);
+                return result.replace(/\\n/g, '\n');
+              }
+              if (Array.isArray(value)) return value.map(resolveLottoTokens);
+              if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, resolveLottoTokens(entry)]));
+              return value;
+            };
+            if (item.content) payload.content = resolveLottoTokens(resolveTemplate(item.content, guild, channel, sendAt));
+            if (Array.isArray(item.embeds) && item.embeds.length) {
+              payload.embeds = item.embeds.map(embed => resolveLottoTokens(resolveEmbedTemplate(embed, guild, channel, sendAt)));
+            }
             if (item.kind === 'birthday-announcement') {
               const dateParts = new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Manila',month:'numeric',day:'numeric'}).formatToParts(new Date(item.runAt));
               const month=Number(dateParts.find(part=>part.type==='month')?.value),day=Number(dateParts.find(part=>part.type==='day')?.value);
