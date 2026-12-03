@@ -250,6 +250,34 @@ async function handlePrefixCommand(message, client) {
       return;
     }
 
+    // Send a Barracks Lotto reminder using the live jackpot saved at send time.
+    if (/^b!lotto\\s+announce$/i.test(trimmedContent)) {
+      const isServerManager = message.member?.roles?.cache?.has('1466364437622423694');
+      if (!isServerManager) {
+        await message.reply('❌ Only members with the **Server Manager** role can send the Barracks Lotto announcement.');
+        return;
+      }
+      const { getLottoState, LOTTO_PRICE } = await import('../services/barracksLottoService.js');
+      const state = await getLottoState(client, message.guild.id);
+      const announcementChannelId = '1573015325174268015';
+      const announcementChannel = await message.guild.channels.fetch(announcementChannelId).catch(() => null);
+      if (!announcementChannel?.isTextBased() || !announcementChannel.send) {
+        await message.reply(`❌ I could not find the configured lotto announcement channel <#${announcementChannelId}>.`);
+        return;
+      }
+      const jackpot = Number(state.jackpot) || 0;
+      const announcement =
+        `🎟️ **BARRACKS LOTTO!** 🎖️\\n\\n` +
+        `Hurry, soldiers! Join now for the **8:00 PM Draw!** 🏆\\n\\n` +
+        `💰 **Current Jackpot: ₱${jackpot.toLocaleString()} bCash**\\n` +
+        `🎫 Tickets: **₱${LOTTO_PRICE.toLocaleString()} bCash**\\n\\n` +
+        `Enter here: <#${announcementChannelId}>\\n\\n` +
+        `🍀 Good luck, soldiers! 🫡`;
+      await announcementChannel.send({ content: announcement });
+      await message.reply(`✅ Lotto announcement sent to <#${announcementChannelId}> with the current jackpot of **₱${jackpot.toLocaleString()} bCash**.`);
+      return;
+    }
+
     // Test the Barracks Lotto winner announcement without running a real draw or paying bCash.
     if (/^b!lottowin\s+test$/i.test(trimmedContent)) {
       const isServerManager = message.member?.roles?.cache?.has('1466364437622423694');
