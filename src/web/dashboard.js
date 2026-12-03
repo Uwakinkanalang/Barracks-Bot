@@ -1548,6 +1548,52 @@ export function registerDashboardRoutes(app, bot) {
   };
 
   const scheduledMessagesKey = guildId => 'guild:' + guildId + ':dashboard:scheduled-messages';
+  const lottoReminderIdKey = guildId => 'guild:' + guildId + ':barracksLottoReminderId';
+  app.get('/api/dashboard/lotto/reminder', async (req, res) => {
+    const secret = process.env.DASHBOARD_SESSION_SECRET;
+    if (!secret || !validAccessToken(req, secret)) return res.status(401).json({ error: 'Unauthorized' });
+    const guild = bot.guilds.cache.get(DASHBOARD_GUILD_ID);
+    if (!guild) return res.status(503).json({ error: 'Barracks server is not available.' });
+    const id = await bot.db.get(lottoReminderIdKey(guild.id), null);
+    const items = await bot.db.get(scheduledMessagesKey(guild.id), []);
+    const item = Array.isArray(items) ? items.find(x => x.id === id) : null;
+    return res.json({ reminder: item ? { id:item.id, channelIds:item.channelIds, runAt:item.runAt, status:item.status, content:item.content } : null });
+  });
+  app.put('/api/dashboard/lotto/reminder', async (req, res) => {
+    const secret = process.env.DASHBOARD_SESSION_SECRET;
+    if (!secret || !validAccessToken(req, secret)) return res.status(401).json({ error: 'Unauthorized' });
+    const guild = bot.guilds.cache.get(DASHBOARD_GUILD_ID);
+    if (!guild) return res.status(503).json({ error: 'Barracks server is not available.' });
+    const body = req.body || {}, enabled = body.enabled !== false;
+    const channelIds = [...new Set((Array.isArray(body.channelIds) ? body.channelIds : []).map(String))];
+    const time = String(body.time || '19:00');
+    if (enabled && (!channelIds.length || channelIds.length > 20 || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(time))) return res.status(400).json({error:'Choose at least one channel and a valid daily time.'});
+    for (const channelId of channelIds) {
+      const channel = await guild.channels.fetch(channelId).catch(() => null);
+      if (!channel || !channel.isTextBased?.() || channel.isThread?.() || typeof channel.send !== 'function') return res.status(400).json({error:'One or more selected announcement channels are invalid.'});
+    }
+    const key = scheduledMessagesKey(guild.id), items = await bot.db.get(key, []), list = Array.isArray(items) ? items : [];
+    let id = await bot.db.get(lottoReminderIdKey(guild.id), null), item = list.find(x => x.id === id);
+    if (!enabled) {
+      if (item) item.status = 'paused';
+      await bot.db.set(key, list);
+      return res.json({ok:true, enabled:false});
+    }
+    const [hour, minute] = time.split(':').map(Number);
+    const now = new Date(), manila = new Date(now.getTime() + 8*3600000);
+    let runAt = Date.UTC(manila.getUTCFullYear(),manila.getUTCMonth(),manila.getUTCDate(),hour,minute)-8*3600000;
+    if (runAt <= now.getTime()) runAt += 86400000;
+    const content = '🎟️ **BARRACKS LOTTO!** 🎖️\\n\\nHurry, soldiers! Join now for the **{lotto.drawTime} Draw!** 🏆\\n\\n💰 Current Jackpot: **{lotto.jackpot} bCash**\\n🎫 Tickets: **{lotto.ticketPrice} bCash**\\n\\nEnter here: <#1573015325174268015>\\n\\n🍀 Good luck, soldiers! 🫡';
+    if (!item) {
+      if (list.filter(x=>x.status==='active').length>=100) return res.status(400).json({error:'Maximum 100 active scheduled messages reached.'});
+      item = {id:crypto.randomUUID(),kind:'barracks-lotto-reminder',channelIds,content,embeds:[],runAt:new Date(runAt).toISOString(),repeat:'daily',repeatUntil:null,status:'active',createdAt:new Date().toISOString()};
+      list.push(item); id=item.id;
+    } else Object.assign(item,{kind:'barracks-lotto-reminder',channelIds,content,embeds:[],runAt:new Date(runAt).toISOString(),repeat:'daily',repeatUntil:null,status:'active'});
+    await bot.db.set(key,list);
+    await bot.db.set(lottoReminderIdKey(guild.id),id);
+    return res.json({ok:true,enabled:true,reminder:{id,channelIds,runAt:new Date(runAt).toISOString(),status:'active',content}});
+  });
+
   async function processScheduledMessages() {
     if (bot.__scheduledMessageProcessing) return;
     bot.__scheduledMessageProcessing = true;
@@ -1589,7 +1635,14 @@ export function registerDashboardRoutes(app, bot) {
           try {
             const payload = { allowedMentions: { parse: [] } };
             const sendAt = new Date(now);
-            if (item.content) payload.content = resolveTemplate(item.content, guild, channel, sendAt);
+            if (item.kind === 'barracks-lotto-reminder') {
+              const { getLottoConfig, getLottoState } = await import('../services/barracksLottoService.js');
+              const config = await getLottoConfig(bot, guild.id), lotto = await getLottoState(bot, guild.id);
+              const values = { '{lotto.jackpot}': Number(lotto.jackpot||0).toLocaleString('en-PH'), '{lotto.ticketPrice}': Number(config.ticketPrice).toLocaleString('en-PH'), '{lotto.drawTime}': String(config.drawHour).padStart(2,'0')+':'+String(config.drawMinute).padStart(2,'0')+' PHT' };
+              let content = resolveTemplate(item.content, guild, channel, sendAt);
+              for (const [token,value] of Object.entries(values)) content = content.replaceAll(token,value);
+              payload.content = content;
+            } else if (item.content) payload.content = resolveTemplate(item.content, guild, channel, sendAt);
             if (Array.isArray(item.embeds) && item.embeds.length) payload.embeds = item.embeds.map(embed => resolveEmbedTemplate(embed, guild, channel, sendAt));
             if (item.kind === 'birthday-announcement') {
               const dateParts = new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Manila',month:'numeric',day:'numeric'}).formatToParts(new Date(item.runAt));
