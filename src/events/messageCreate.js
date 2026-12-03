@@ -290,7 +290,7 @@ async function handlePrefixCommand(message, client) {
         await message.reply('❌ Only members with the **Server Manager** role can test the lotto winner announcement.');
         return;
       }
-      const announcementChannelId = '1573015325174268015';
+      const announcementChannelId = lottoConfig.announcementChannelId;
       const announcementChannel = await message.guild.channels.fetch(announcementChannelId).catch(() => null);
       if (!announcementChannel?.isTextBased() || !announcementChannel.send) {
         await message.reply(`❌ I could not find the configured lotto announcement channel <#${announcementChannelId}>.`);
