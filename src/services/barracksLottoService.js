@@ -169,7 +169,7 @@ export async function handleLottoButton(interaction, client) {
         .addLabelComponents(
           new LabelBuilder()
             .setLabel('How many tickets?')
-            .setDescription(`Each ticket costs ₱${LOTTO_PRICE.toLocaleString()} bCash. Maximum 100 tickets per purchase.`)
+            .setDescription(`Each ticket costs ₱${Number(state.config?.ticketPrice ?? LOTTO_PRICE).toLocaleString()} bCash. Maximum 100 tickets per purchase.`)
             .setTextInputComponent(
               new TextInputBuilder()
                 .setCustomId('ticket_quantity')
@@ -263,7 +263,7 @@ export async function handleLottoPurchaseModal(interaction, client) {
 
 export async function createLottoPanel(message, client) {
   const state = await getLottoState(client, message.guild.id);
-  if (Date.now() >= Number(state.nextDrawAt || 0)) state.nextDrawAt = getNextLottoDrawAt();
+  if (Date.now() >= Number(state.nextDrawAt || 0)) state.nextDrawAt = getNextLottoDrawAt(state.config);
   const posted = await message.channel.send(buildLottoPanel(state));
   state.panel = { channelId: posted.channelId, messageId: posted.id };
   await save(client, message.guild.id, state);
