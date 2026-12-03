@@ -239,7 +239,9 @@ async function handlePrefixCommand(message, client) {
 
     // Barracks Lotto public entry panel.
     if (/^b!lotto\s+panel$/i.test(trimmedContent)) {
-      const isServerManager = message.member?.roles?.cache?.has('1466364437622423694');
+      const { getLottoConfig } = await import('../services/barracksLottoService.js');
+      const lottoConfig = await getLottoConfig(client, message.guild.id);
+      const isServerManager = message.member?.roles?.cache?.has(lottoConfig.managerRoleId);
       if (!isServerManager) {
         await message.reply('❌ Only members with the **Server Manager** role can create the Barracks Lotto panel.');
         return;
@@ -257,9 +259,10 @@ async function handlePrefixCommand(message, client) {
         await message.reply('❌ Only members with the **Server Manager** role can send the Barracks Lotto announcement.');
         return;
       }
-      const { getLottoState, LOTTO_PRICE } = await import('../services/barracksLottoService.js');
+      const { getLottoState, getLottoConfig } = await import('../services/barracksLottoService.js');
       const state = await getLottoState(client, message.guild.id);
-      const announcementChannelId = '1573015325174268015';
+      const lottoConfig = await getLottoConfig(client, message.guild.id);
+      const announcementChannelId = lottoConfig.announcementChannelId;
       const announcementChannel = await message.guild.channels.fetch(announcementChannelId).catch(() => null);
       if (!announcementChannel?.isTextBased() || !announcementChannel.send) {
         await message.reply(`❌ I could not find the configured lotto announcement channel <#${announcementChannelId}>.`);
@@ -268,9 +271,9 @@ async function handlePrefixCommand(message, client) {
       const jackpot = Number(state.jackpot) || 0;
       const announcement =
         `🎟️ **BARRACKS LOTTO!** 🎖️\\n\\n` +
-        `Hurry, soldiers! Join now for the **8:00 PM Draw!** 🏆\\n\\n` +
+        `Hurry, soldiers! Join now for the **${String(lottoConfig.drawHour).padStart(2,'0')}:${String(lottoConfig.drawMinute).padStart(2,'0')} PHT Draw!** 🏆\\n\\n` +
         `💰 **Current Jackpot: ₱${jackpot.toLocaleString()} bCash**\\n` +
-        `🎫 Tickets: **₱${LOTTO_PRICE.toLocaleString()} bCash**\\n\\n` +
+        `🎫 Tickets: **₱${lottoConfig.ticketPrice.toLocaleString()} bCash**\\n\\n` +
         `Enter here: <#${announcementChannelId}>\\n\\n` +
         `🍀 Good luck, soldiers! 🫡`;
       await announcementChannel.send({ content: announcement });
