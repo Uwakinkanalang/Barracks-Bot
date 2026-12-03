@@ -2121,13 +2121,29 @@ document.getElementById('welcomeSave').addEventListener('click',async()=>{
   if(el('mbTimestamp').checked)embed.timestamp=new Date().toISOString();
   const result={};if(content)result.content=content;if(Object.keys(embed).length)result.embeds=[embed];return result;
  }
+ let lottoPreviewValues={jackpot:'Loading…',currentJackpot:'Loading…',ticketPrice:'Loading…',drawTime:'Loading…'};
+ function resolvePreviewVariables(value){
+  return String(value??'').replace(/\{lotto\.(jackpot|currentJackpot|ticketPrice|drawTime)\}/g,(token,key)=>lottoPreviewValues[key]??token);
+ }
+ async function loadLottoPreviewValues(){
+  try{
+   const data=await dashboardApi('/api/dashboard/lotto'),config=data.config||{};
+   const jackpot='₱'+Number(data.jackpot||0).toLocaleString('en-PH');
+   const drawTime=new Date(Date.UTC(2020,0,1,Number(config.drawHour)||0,Number(config.drawMinute)||0)).toLocaleTimeString('en-US',{timeZone:'UTC',hour:'numeric',minute:'2-digit'})+' PHT';
+   lottoPreviewValues={jackpot,currentJackpot:jackpot,ticketPrice:'₱'+Number(config.ticketPrice||0).toLocaleString('en-PH'),drawTime};
+   render();
+  }catch(error){
+   lottoPreviewValues={jackpot:'Unavailable',currentJackpot:'Unavailable',ticketPrice:'Unavailable',drawTime:'Unavailable'};
+   render();
+  }
+ }
  function render(){
-  el('mbPreviewContent').textContent=el('mbContent').value;
+  el('mbPreviewContent').textContent=resolvePreviewVariables(el('mbContent').value);
   const hasEmbed=!!(val('mbTitle')||val('mbDescription')||val('mbAuthor')||val('mbFooter')||val('mbImage')||val('mbThumbnail'));
   const card=el('mbPreviewEmbed');card.style.display=hasEmbed?'block':'none';card.style.borderLeftColor=val('mbColor')||'#c3f36b';
-  el('mbPreviewAuthor').textContent=val('mbAuthor');el('mbPreviewAuthor').style.display=val('mbAuthor')?'block':'none';
-  el('mbPreviewTitle').textContent=val('mbTitle');el('mbPreviewTitle').style.display=val('mbTitle')?'block':'none';
-  el('mbPreviewDescription').textContent=el('mbDescription').value;el('mbPreviewDescription').style.display=val('mbDescription')?'block':'none';
+  el('mbPreviewAuthor').textContent=resolvePreviewVariables(val('mbAuthor'));el('mbPreviewAuthor').style.display=val('mbAuthor')?'block':'none';
+  el('mbPreviewTitle').textContent=resolvePreviewVariables(val('mbTitle'));el('mbPreviewTitle').style.display=val('mbTitle')?'block':'none';
+  el('mbPreviewDescription').textContent=resolvePreviewVariables(el('mbDescription').value);el('mbPreviewDescription').style.display=val('mbDescription')?'block':'none';
   el('mbPreviewFooter').textContent=val('mbFooter')+(el('mbTimestamp').checked?' · '+new Date().toLocaleString():'');
   el('mbPreviewFooter').style.display=(val('mbFooter')||el('mbTimestamp').checked)?'block':'none';
   safeImage('mbImage','mbPreviewImage');safeImage('mbThumbnail','mbPreviewThumbnail');
@@ -2141,6 +2157,7 @@ document.getElementById('welcomeSave').addEventListener('click',async()=>{
  });
  el('mbReset').addEventListener('click',()=>{ids.forEach(id=>{if(id==='mbColor')el(id).value='#c3f36b';else if(id==='mbTimestamp')el(id).checked=false;else el(id).value='';});[...el('mbChannels').options].forEach(option=>option.selected=false);el('mbChannelCheckboxes').querySelectorAll('input[type=checkbox]').forEach(box=>{box.checked=false;box.closest('.mb-channel-checkbox')?.classList.remove('is-selected');});updateChannelCount();render();el('mbStatus').textContent='Builder cleared.';});
  render();
+ loadLottoPreviewValues();
  const routeFn=window.barracksNavigate;if(routeFn&&!window.__mbDraftRouteWrapped){window.__mbDraftRouteWrapped=true;window.barracksNavigate=function(route,...args){const result=routeFn.call(this,route,...args);if(route==='message-builder')show();return result;};}
  if(window.__BARRACKS_INITIAL_ROUTE==='message-builder'||window.barracksCurrentRoute?.()==='message-builder')show();
 })();
