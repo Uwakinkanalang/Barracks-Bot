@@ -1567,7 +1567,7 @@ export function registerDashboardRoutes(app, bot) {
     const body = req.body || {}, enabled = body.enabled !== false;
     const channelIds = [...new Set((Array.isArray(body.channelIds) ? body.channelIds : []).map(String))];
     const time = String(body.time || '19:00');
-    if (enabled && (!channelIds.length || channelIds.length > 20 || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(time))) return res.status(400).json({error:'Choose at least one channel and a valid daily time.'});
+    if (enabled && (!channelIds.length || channelIds.length > 20 || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time))) return res.status(400).json({error:'Choose at least one channel and a valid daily time.'});
     for (const channelId of channelIds) {
       const channel = await guild.channels.fetch(channelId).catch(() => null);
       if (!channel || !channel.isTextBased?.() || channel.isThread?.() || typeof channel.send !== 'function') return res.status(400).json({error:'One or more selected announcement channels are invalid.'});
@@ -1583,7 +1583,7 @@ export function registerDashboardRoutes(app, bot) {
     const now = new Date(), manila = new Date(now.getTime() + 8*3600000);
     let runAt = Date.UTC(manila.getUTCFullYear(),manila.getUTCMonth(),manila.getUTCDate(),hour,minute)-8*3600000;
     if (runAt <= now.getTime()) runAt += 86400000;
-    const content = '🎟️ **BARRACKS LOTTO!** 🎖️\\n\\nHurry, soldiers! Join now for the **{lotto.drawTime} Draw!** 🏆\\n\\n💰 Current Jackpot: **{lotto.jackpot} bCash**\\n🎫 Tickets: **{lotto.ticketPrice} bCash**\\n\\nEnter here: <#1573015325174268015>\\n\\n🍀 Good luck, soldiers! 🫡';
+    const content = '🎟️ **BARRACKS LOTTO!** 🎖️\\n\\nHurry, soldiers! Join now for the **{lotto.drawTime} Draw!** 🏆\\n\\n💰 Current Jackpot: **{lotto.jackpot} bCash**\\n🎫 Tickets: **{lotto.ticketPrice} bCash**\\n\\nEnter here: <#{channel.id}>\\n\\n🍀 Good luck, soldiers! 🫡';
     if (!item) {
       if (list.filter(x=>x.status==='active').length>=100) return res.status(400).json({error:'Maximum 100 active scheduled messages reached.'});
       item = {id:crypto.randomUUID(),kind:'barracks-lotto-reminder',channelIds,content,embeds:[],runAt:new Date(runAt).toISOString(),repeat:'daily',repeatUntil:null,status:'active',createdAt:new Date().toISOString()};
