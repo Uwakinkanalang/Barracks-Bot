@@ -1635,12 +1635,23 @@ export function registerDashboardRoutes(app, bot) {
           try {
             const payload = { allowedMentions: { parse: [] } };
             const sendAt = new Date(now);
-            if (item.kind === 'barracks-lotto-reminder') {
+            const configuredLottoReminderId = await bot.db.get(lottoReminderIdKey(guild.id), null);
+            const isLottoReminder = item.kind === 'barracks-lotto-reminder' || (configuredLottoReminderId && item.id === configuredLottoReminderId);
+            if (isLottoReminder) {
               const { getLottoConfig, getLottoState } = await import('../services/barracksLottoService.js');
-              const config = await getLottoConfig(bot, guild.id), lotto = await getLottoState(bot, guild.id);
-              const values = { '{lotto.jackpot}': Number(lotto.jackpot||0).toLocaleString('en-PH'), '{lotto.ticketPrice}': Number(config.ticketPrice).toLocaleString('en-PH'), '{lotto.drawTime}': String(config.drawHour).padStart(2,'0')+':'+String(config.drawMinute).padStart(2,'0')+' PHT' };
+              const config = await getLottoConfig(bot, guild.id);
+              const lotto = await getLottoState(bot, guild.id);
+              const drawTime = new Date(Date.UTC(2020, 0, 1, Number(config.drawHour) || 0, Number(config.drawMinute) || 0))
+                .toLocaleTimeString('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' });
+              const values = {
+                jackpot: '₱' + Number(lotto.jackpot || 0).toLocaleString('en-PH'),
+                currentJackpot: '₱' + Number(lotto.jackpot || 0).toLocaleString('en-PH'),
+                ticketPrice: '₱' + Number(config.ticketPrice || 0).toLocaleString('en-PH'),
+                drawTime: drawTime + ' PHT'
+              };
               let content = resolveTemplate(item.content, guild, channel, sendAt);
-              for (const [token,value] of Object.entries(values)) content = content.replaceAll(token,value);
+              content = content.replace(/\{lotto\.(jackpot|currentJackpot|ticketPrice|drawTime)\}/g, (token, key) => values[key] ?? token);
+              content = content.replace(/\\n/g, '\n');
               payload.content = content;
             } else if (item.content) payload.content = resolveTemplate(item.content, guild, channel, sendAt);
             if (Array.isArray(item.embeds) && item.embeds.length) payload.embeds = item.embeds.map(embed => resolveEmbedTemplate(embed, guild, channel, sendAt));
