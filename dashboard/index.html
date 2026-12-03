@@ -1087,11 +1087,6 @@ body{min-width:320px;background:var(--ui-bg);color:var(--ui-text);font-family:In
    <label class="games-field">Server Manager role<select id="lottoManagerRole"><option value="">Loading roles…</option></select><small>Members with this role can use the lotto management commands.</small></label>
   </div>
   <div class="games-divider"></div>
-  <div class="games-section-head"><div><span class="games-section-icon">📣</span><div><h2>Recurring Lotto Announcement</h2><p>Select every channel that should receive the daily reminder.</p></div></div></div>
-  <label class="games-field">Post every day at (Philippines time)<input id="lottoReminderTime" type="time" value="19:00" step="60"></label>
-  <div class="games-field"><span>Announcement channels</span><div id="lottoReminderChannels" class="lotto-channel-checklist"><span>Loading channels…</span></div><small>You can select multiple text channels. The jackpot and ticket price update automatically.</small></div>
-  <label class="games-checkbox"><input id="lottoReminderEnabled" type="checkbox" checked> Enable daily recurring announcement</label>
-  <div class="games-info">Default message: 🎟️ BARRACKS LOTTO! · Current jackpot · Ticket price · Daily draw time</div>
   <div class="games-info" id="lottoLiveStats">Loading current jackpot and ticket entries…</div>
   <div class="games-actions"><button class="games-primary" id="lottoSave" type="button">Save Changes</button><button class="games-secondary" id="lottoReset" type="button">Reset to Defaults</button><button class="games-secondary" id="lottoRefresh" type="button">↻ Refresh</button><span id="lottoStatus" role="status" aria-live="polite"></span></div>
  </section>
@@ -2795,11 +2790,6 @@ optionToggles();document.querySelectorAll('input[name="giveawayTimeMode"]').forE
    $('lottoAnnouncementChannel').innerHTML=(d.channels||[]).map(v=>'<option value="'+esc(v.id)+'"># '+esc(v.name)+'</option>').join('');
    $('lottoManagerRole').innerHTML=(d.roles||[]).map(v=>'<option value="'+esc(v.id)+'">'+esc(v.name)+'</option>').join('');
    $('lottoAnnouncementChannel').value=x.announcementChannelId||''; $('lottoManagerRole').value=x.managerRoleId||'';
-   const reminder=await api('/api/dashboard/lotto/reminder').catch(()=>({reminder:null}));
-   const saved=reminder.reminder;
-   $('lottoReminderChannels').innerHTML=(d.channels||[]).map(v=>'<label class="lotto-channel-option"><input type="checkbox" value="'+esc(v.id)+'" '+(saved?.channelIds?.includes(v.id)?'checked':'')+'> # '+esc(v.name)+'</label>').join('');
-   $('lottoReminderTime').value=saved?.runAt?new Date(new Date(saved.runAt).getTime()+8*3600000).toISOString().slice(11,16):'19:00';
-   $('lottoReminderEnabled').checked=saved?.status==='active';
    $('lottoLiveStats').textContent='Current jackpot: ₱'+Number(d.jackpot||0).toLocaleString()+' bCash · Tickets in current draw: '+Number(d.entries||0);
    status.textContent='Settings loaded.'; loaded=true;
   }catch(e){status.textContent=e.message||'Could not load lotto settings.';}finally{busy=false;}
@@ -2814,13 +2804,6 @@ optionToggles();document.querySelectorAll('input[name="giveawayTimeMode"]').forE
   catch(e){status.textContent=e.message||'Could not save settings.';}
   finally{busy=false;btn.disabled=false;}
  }
- async function saveReminder(){
-  const channels=[...$('lottoReminderChannels').querySelectorAll('input[type="checkbox"]:checked')].map(x=>x.value);
-  const enabled=$('lottoReminderEnabled').checked;
-  if(enabled&&!channels.length){$('lottoStatus').textContent='Select at least one announcement channel.';return;}
-  try{await api('/api/dashboard/lotto/reminder',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled,channelIds:channels,time:$('lottoReminderTime').value})});$('lottoStatus').textContent=enabled?'Daily reminder saved for '+channels.length+' channel(s).':'Daily reminder paused.';}
-  catch(e){$('lottoStatus').textContent=e.message||'Could not save recurring announcement.';}
- }
  async function reset(){
   if(!confirm('Reset all Barracks Lotto settings to defaults?'))return;
   const status=$('lottoStatus'); if(busy)return;busy=true;$('lottoReset').disabled=true;status.textContent='Resetting…';
@@ -2828,7 +2811,7 @@ optionToggles();document.querySelectorAll('input[name="giveawayTimeMode"]').forE
   catch(e){status.textContent=e.message||'Could not reset settings.';}
   finally{busy=false;$('lottoReset').disabled=false;}
  }
- $('lottoSave').addEventListener('click',async()=>{await save();await saveReminder();}); $('lottoReset').addEventListener('click',reset); $('lottoRefresh').addEventListener('click',()=>load(true));
+ $('lottoSave').addEventListener('click',save); $('lottoReset').addEventListener('click',reset); $('lottoRefresh').addEventListener('click',()=>load(true));
  $('lottoNavButton')?.addEventListener('click',()=>load(true)); window.loadLottoDashboard=load;
 })();
 </script>
