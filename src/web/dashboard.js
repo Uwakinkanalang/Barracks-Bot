@@ -1860,6 +1860,22 @@ export function registerDashboardRoutes(app, bot) {
       !validUrl(rawEmbed.image?.url) || !validUrl(rawEmbed.thumbnail?.url))) {
       return res.status(400).json({ error: 'Check embed text lengths and image URLs.' });
     }
+    let lottoValues = null;
+    const hasLottoTokens = JSON.stringify({ content, embed: rawEmbed }).includes('{lotto.');
+    if (hasLottoTokens) {
+      const { getLottoConfig, getLottoState } = await import('../services/barracksLottoService.js');
+      const config = await getLottoConfig(bot, guild.id);
+      const lotto = await getLottoState(bot, guild.id);
+      const drawTime = new Date(Date.UTC(2020, 0, 1, Number(config.drawHour) || 0, Number(config.drawMinute) || 0))
+        .toLocaleTimeString('en-US', { timeZone: 'UTC', hour: 'numeric', minute: '2-digit' });
+      const jackpot = '₱' + Number(lotto.jackpot || 0).toLocaleString('en-PH');
+      lottoValues = {
+        jackpot,
+        currentJackpot: jackpot,
+        ticketPrice: '₱' + Number(config.ticketPrice || 0).toLocaleString('en-PH'),
+        drawTime: drawTime + ' PHT'
+      };
+    }
     const resolveMessageBuilderVariables = (value, guild, channel, date = new Date()) => {
       const values = {
         server: guild.name || 'Barracks',
@@ -1871,7 +1887,9 @@ export function registerDashboardRoutes(app, bot) {
         time: date.toLocaleTimeString('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' }),
         timestamp: '<t:' + Math.floor(date.getTime() / 1000) + ':F>'
       };
-      return String(value ?? '').replace(/\{(server(?:\.id)?|channel(?:\.id)?|memberCount|date|time|timestamp)\}/g, (token, key) => values[key] ?? token);
+      return String(value ?? '')
+        .replace(/\{(server(?:\.id)?|channel(?:\.id)?|memberCount|date|time|timestamp)\}/g, (token, key) => values[key] ?? token)
+        .replace(/\{lotto\.(jackpot|currentJackpot|ticketPrice|drawTime)\}/g, (token, key) => lottoValues?.[key] ?? token);
     };
     const resolveMessageBuilderEmbed = (embed, guild, channel, date) => {
       if (!embed || typeof embed !== 'object') return embed;
