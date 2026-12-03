@@ -288,6 +288,52 @@ export function registerDashboardRoutes(app, bot) {
     } catch (error) { return res.status(400).json({ error: error?.message || 'Could not update command.' }); }
   });
 
+
+  app.get('/api/dashboard/lotto', async (req, res) => {
+    const guild = bot.guilds.cache.get(DASHBOARD_GUILD_ID);
+    if (!guild) return res.status(503).json({ error: 'Barracks server is not available.' });
+    try {
+      const { getLottoConfig, getLottoState, LOTTO_DEFAULT_CONFIG } = await import('../services/barracksLottoService.js');
+      const config = await getLottoConfig(bot, guild.id), state = await getLottoState(bot, guild.id);
+      const channels = guild.channels.cache.filter(c => c.isTextBased?.() && !c.isThread?.()).map(c => ({id:c.id,name:c.name})).sort((a,b)=>a.name.localeCompare(b.name));
+      const roles = guild.roles.cache.filter(r => r.id !== guild.id && !r.managed).map(r => ({id:r.id,name:r.name})).sort((a,b)=>a.name.localeCompare(b.name));
+      return res.json({config,defaults:LOTTO_DEFAULT_CONFIG,jackpot:Number(state.jackpot)||0,entries:state.tickets?.length||0,channels,roles});
+    } catch (error) { return res.status(500).json({error:error?.message||'Could not load lotto settings.'}); }
+  });
+  app.put('/api/dashboard/lotto', async (req, res) => {
+    const guild = bot.guilds.cache.get(DASHBOARD_GUILD_ID);
+    if (!guild) return res.status(503).json({error:'Barracks server is not available.'});
+    try {
+      const {getLottoConfig,saveLottoConfig,getLottoState,buildLottoPanel}=await import('../services/barracksLottoService.js');
+      const current=await getLottoConfig(bot,guild.id), body=req.body||{}, next={...current};
+      for (const key of ['ticketPrice','startingJackpot','drawHour','drawMinute']) if(body[key]!==undefined){const n=Number(body[key]);if(!Number.isSafeInteger(n)||n<0)return res.status(400).json({error:'Use valid whole numbers for lotto settings.'});next[key]=n;}
+      if(next.ticketPrice<1||next.ticketPrice>1000000000||next.startingJackpot>1000000000000||next.drawHour>23||next.drawMinute>59)return res.status(400).json({error:'One or more lotto values are outside the allowed range.'});
+      if(body.houseShare!==undefined){const n=Number(body.houseShare);if(!Number.isFinite(n)||n<0||n>95)return res.status(400).json({error:'House share must be 0–95%.'});next.houseShare=n/100;}
+      for(const key of ['announcementChannelId','managerRoleId'])if(body[key]!==undefined){const id=String(body[key]);if(!/^\\d{17,20}$/.test(id))return res.status(400).json({error:'Select a valid Discord channel or role.'});if(key==='announcementChannelId'&&!guild.channels.cache.get(id)?.isTextBased?.())return res.status(400).json({error:'Select a text announcement channel.'});if(key==='managerRoleId'&&!guild.roles.cache.has(id))return res.status(400).json({error:'Select a valid manager role.'});next[key]=id;}
+      const config=await saveLottoConfig(bot,guild.id,next),state=await getLottoState(bot,guild.id);
+      state.config=config;
+      const now=new Date(),manila=new Date(now.getTime()+8*3600000),draw=Date.UTC(manila.getUTCFullYear(),manila.getUTCMonth(),manila.getUTCDate(),config.drawHour,config.drawMinute)-8*3600000;
+      state.nextDrawAt=draw>now.getTime()?draw:draw+86400000;
+      await bot.db.set(`guild:${guild.id}:barracksLotto`,state);
+      if(state.panel?.channelId&&state.panel?.messageId){const ch=await bot.channels.fetch(state.panel.channelId).catch(()=>null),msg=await ch?.messages.fetch(state.panel.messageId).catch(()=>null);if(msg)await msg.edit(buildLottoPanel(state)).catch(()=>{});}
+      return res.json({ok:true,config});
+    } catch(error){return res.status(500).json({error:error?.message||'Could not save lotto settings.'});}
+  });
+  app.post('/api/dashboard/lotto/reset', async (req, res) => {
+    const guild=bot.guilds.cache.get(DASHBOARD_GUILD_ID);
+    if(!guild)return res.status(503).json({error:'Barracks server is not available.'});
+    try{
+      const {LOTTO_DEFAULT_CONFIG,saveLottoConfig,getLottoState,buildLottoPanel}=await import('../services/barracksLottoService.js');
+      const config=await saveLottoConfig(bot,guild.id,LOTTO_DEFAULT_CONFIG),state=await getLottoState(bot,guild.id);
+      state.config=config;
+      const now=new Date(),manila=new Date(now.getTime()+8*3600000),draw=Date.UTC(manila.getUTCFullYear(),manila.getUTCMonth(),manila.getUTCDate(),20,0)-8*3600000;
+      state.nextDrawAt=draw>now.getTime()?draw:draw+86400000;
+      await bot.db.set(`guild:${guild.id}:barracksLotto`,state);
+      if(state.panel?.channelId&&state.panel?.messageId){const ch=await bot.channels.fetch(state.panel.channelId).catch(()=>null),msg=await ch?.messages.fetch(state.panel.messageId).catch(()=>null);if(msg)await msg.edit(buildLottoPanel(state)).catch(()=>{});}
+      return res.json({ok:true,config});
+    }catch(error){return res.status(500).json({error:error?.message||'Could not reset lotto settings.'});}
+  });
+
   app.get('/api/dashboard/settings', async (req, res) => {
     const secret = process.env.DASHBOARD_SESSION_SECRET;
     if (!secret || !validAccessToken(req, secret)) return res.status(401).json({ error: 'Unauthorized' });
