@@ -254,7 +254,9 @@ async function handlePrefixCommand(message, client) {
 
     // Send a Barracks Lotto reminder using the live jackpot saved at send time.
     if (/^b!lotto\\s+announce$/i.test(trimmedContent)) {
-      const isServerManager = message.member?.roles?.cache?.has('1466364437622423694');
+      const { getLottoConfig } = await import('../services/barracksLottoService.js');
+      const lottoConfig = await getLottoConfig(client, message.guild.id);
+      const isServerManager = message.member?.roles?.cache?.has(lottoConfig.managerRoleId);
       if (!isServerManager) {
         await message.reply('❌ Only members with the **Server Manager** role can send the Barracks Lotto announcement.');
         return;
