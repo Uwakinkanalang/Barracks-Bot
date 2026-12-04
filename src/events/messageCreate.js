@@ -756,7 +756,7 @@ async function handlePrefixCommand(message, client) {
               : (() => {
                   // Allow registered Economy/Arcade commands with b-prefixed
                   // public names to run without a message prefix.
-                  const tokenMatch = trimmedContent.match(/^(\\S+)/);
+                  const tokenMatch = trimmedContent.match(/^(\S+)/);
                   const token = tokenMatch?.[1]?.toLowerCase();
                   const candidateName = token ? resolveCommandAlias(token) : null;
                   const candidate = (candidateName && client.commands.get(candidateName))
@@ -914,7 +914,7 @@ async function handlePrefixCommand(message, client) {
 async function handleCountingGame(message, client) {
   try {
     // Economy and arcade commands must not be consumed by the counting game.
-    const commandToken = message.content.trim().match(/^(\\S+)/)?.[1]?.toLowerCase();
+    const commandToken = message.content.trim().match(/^(\S+)/)?.[1]?.toLowerCase();
     const knownBareGamesCommands = new Set([
       'bcash', 'bdaily', 'bwork', 'bslot', 'bmine', 'bmines', 'bbj', 'bmem',
       'bhl', 'brob', 'bgive', 'bdeposit', 'bdep', 'bwithdraw', 'bwith',
