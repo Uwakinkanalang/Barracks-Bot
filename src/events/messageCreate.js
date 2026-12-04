@@ -261,9 +261,8 @@ async function handlePrefixCommand(message, client) {
         await message.reply('❌ Only members with the **Server Manager** role can send the Barracks Lotto announcement.');
         return;
       }
-      const { getLottoState, getLottoConfig } = await import('../services/barracksLottoService.js');
+      const { getLottoState } = await import('../services/barracksLottoService.js');
       const state = await getLottoState(client, message.guild.id);
-      const lottoConfig = await getLottoConfig(client, message.guild.id);
       const announcementChannelId = lottoConfig.announcementChannelId;
       const announcementChannel = await message.guild.channels.fetch(announcementChannelId).catch(() => null);
       if (!announcementChannel?.isTextBased() || !announcementChannel.send) {
