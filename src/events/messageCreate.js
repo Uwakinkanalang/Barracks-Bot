@@ -707,7 +707,7 @@ async function handlePrefixCommand(message, client) {
       : bareRobMatch
         ? { commandName: 'rob', args: bareRobMatch[1] ? bareRobMatch[1].trim().split(/\s+/) : [] }
       : bareCashMatch
-        ? { commandName: 'balance', args: bareCashMatch[1] ? bareCashMatch[1].trim().split(/\s+/) : [] }
+        ? { commandName: 'bcash', args: bareCashMatch[1] ? bareCashMatch[1].trim().split(/\s+/) : [] }
         : bareBlackjackMatch
           ? { commandName: 'bblackjack', args: bareBlackjackMatch[1] ? bareBlackjackMatch[1].trim().split(/\s+/) : [] }
           : bareSlotsMatch
