@@ -39,7 +39,8 @@ export const addXp = wrapServiceBoundary(async function addXp(client, guild, mem
       return Number.isFinite(value) && value > highest ? value : highest;
     }, 1);
     // Server boosters keep their existing double-XP bonus.
-    const awardedXp = xpToAdd * highestRoleMultiplier * (member.premiumSince ? 2 : 1);
+    // XP is stored in PostgreSQL BIGINT columns, so keep every award integral.
+    const awardedXp = Math.floor(xpToAdd * highestRoleMultiplier * (member.premiumSince ? 2 : 1));
     const levelData = await getUserLevelData(client, guild.id, member.user.id);
 
     levelData.xp += awardedXp;
