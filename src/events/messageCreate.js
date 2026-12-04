@@ -753,7 +753,23 @@ async function handlePrefixCommand(message, client) {
                   }
                   return { commandName: 'coinflip', args: [parts[0] || '', 'heads'] };
                 })()
-              : parsePrefixCommand(message.content, prefix) || (prefix === 'b!' ? null : parsePrefixCommand(message.content, 'b!'));
+              : (() => {
+                  // Allow registered Economy/Arcade commands with b-prefixed
+                  // public names to run without a message prefix.
+                  const tokenMatch = trimmedContent.match(/^([^\\s]+)/);
+                  const token = tokenMatch?.[1]?.toLowerCase();
+                  const candidateName = token ? resolveCommandAlias(token) : null;
+                  const candidate = (candidateName && client.commands.get(candidateName))
+                    || (token && client.commands.get(token));
+                  const category = String(candidate?.category || '').toLowerCase();
+                  const isEconomyOrArcade = ['economy', 'arcade', 'games', 'games & activities'].includes(category);
+                  if (candidate && isEconomyOrArcade && supportsPrefixExecution(candidate)) {
+                    const remainder = trimmedContent.slice(tokenMatch[0].length).trim();
+                    return { commandName: token, args: remainder ? remainder.split(/\\s+/) : [] };
+                  }
+                  return parsePrefixCommand(message.content, prefix)
+                    || (prefix === 'b!' ? null : parsePrefixCommand(message.content, 'b!'));
+                })();
 
     if (!parsed) {
       return; 
@@ -897,8 +913,22 @@ async function handlePrefixCommand(message, client) {
 
 async function handleCountingGame(message, client) {
   try {
-    // Management commands must remain usable even inside the configured counting channel.
-    if (/^bcount(?:\s|$)/i.test(message.content.trim())) return false;
+    // Economy and arcade commands must not be consumed by the counting game.
+    const commandToken = message.content.trim().match(/^([^\\s]+)/)?.[1]?.toLowerCase();
+    const knownBareGamesCommands = new Set([
+      'bcash', 'bdaily', 'bwork', 'bslot', 'bmine', 'bmines', 'bbj', 'bmem',
+      'bhl', 'brob', 'bgive', 'bdeposit', 'bdep', 'bwithdraw', 'bwith',
+      'bcf', 'broulette', 'brps', 'bttt', 'btictactoe', 'btalpak', 'bshop',
+      'bcount', 'bblackjack', 'bslots',
+    ]);
+    const registeredName = commandToken ? resolveCommandAlias(commandToken) : null;
+    const registeredCommand = (registeredName && client.commands.get(registeredName))
+      || (commandToken && client.commands.get(commandToken));
+    const registeredCategory = String(registeredCommand?.category || '').toLowerCase();
+    if (
+      knownBareGamesCommands.has(commandToken) ||
+      ['economy', 'arcade', 'games', 'games & activities'].includes(registeredCategory)
+    ) return false;
     const config = await getCountingGameConfig(client, message.guild.id);
     if (!config.enabled || !config.channelId || message.channel.id !== config.channelId) {
       return false;
