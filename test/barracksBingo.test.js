@@ -53,3 +53,25 @@ test('detects full house', () => {
   const called = card.flat().filter(value => value !== 'FREE');
   assert.equal(hasBingo(card, called), true);
 });
+
+test('generates distinct numbers across all five columns', () => {
+  for (let attempt = 0; attempt < 250; attempt++) {
+    const card = makeCard();
+    const numbers = card.flat().filter(value => value !== 'FREE');
+    assert.equal(numbers.length, 24);
+    assert.equal(new Set(numbers).size, 24);
+    assert.ok(numbers.every(value => Number.isInteger(value) && value >= 1 && value <= 75));
+  }
+});
+
+test('FREE center counts toward both diagonals without being called', () => {
+  const card = [
+    [1,16,31,46,61],
+    [2,17,32,47,62],
+    [3,18,'FREE',48,63],
+    [4,19,34,49,64],
+    [5,20,35,50,65]
+  ];
+  assert.equal(hasBingo(card, [1,17,4,65]), true);
+  assert.equal(hasBingo(card, [61,47,4,20]), true);
+});
