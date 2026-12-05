@@ -10,7 +10,7 @@ test('generates a valid 5x5 card with a FREE center', () => {
   const ranges = [[1,15],[16,30],[31,45],[46,60],[61,75]];
   for (let col=0; col<5; col++) {
     const values = card.map(row => row[col]).filter(value => value !== 'FREE');
-    assert.equal(new Set(values).size, 5);
+    assert.equal(new Set(values).size, col === 2 ? 4 : 5);
     for (const value of values) {
       assert.ok(value >= ranges[col][0] && value <= ranges[col][1]);
     }
