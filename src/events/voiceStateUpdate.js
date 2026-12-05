@@ -12,6 +12,7 @@ import { handleMusicVoiceState } from '../services/music/musicVoiceState.js';
 import { addXp } from '../services/leveling/xpSystem.js';
 import { getLevelingConfig } from '../services/leveling/leveling.js';
 import { getAFKKey } from '../utils/database.js';
+import { handleVoicePatrolState } from '../services/voicePatrolService.js';
 
 function getManilaDayInfo(timestamp = Date.now()) {
     const parts = new Intl.DateTimeFormat('en-CA', {
@@ -231,6 +232,11 @@ export default {
 
         const guildId = newState.guild.id;
         const userId = newState.member.id;
+        try {
+            await handleVoicePatrolState(oldState, newState, client);
+        } catch (error) {
+            logger.error(`[VOICE_PATROL] Could not process voice state for ${userId}:`, error);
+        }
         try {
             await trackProfileVoiceTime(oldState, newState, client);
         } catch (error) {
