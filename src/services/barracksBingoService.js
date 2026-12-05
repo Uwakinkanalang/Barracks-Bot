@@ -79,12 +79,19 @@ export async function createBingoLobby(message,client) {
     await message.reply('❌ Bingo is unavailable because persistent database storage is offline. No bCash has been charged.');
     return;
   }
-  const guildId = message.guild.id;
+  // Prefix commands receive a mock interaction (user/guildId), while
+  // legacy message callers expose author/guild. Normalize both shapes.
+  const guildId = message.guildId || message.guild?.id;
+  const author = message.user || message.author;
+  if (!guildId || !author?.id || !message.channel?.id) {
+    await message.reply('❌ I could not identify the server, host, or channel for this Bingo lobby.');
+    return;
+  }
   const old = await client.db.get(KEY(guildId),null);
   if (old && ['lobby','playing'].includes(old.status)) {
     await message.reply('❌ A Barracks Bingo round is already active in this server.'); return;
   }
-  const game = {status:'lobby',hostId:message.author.id,channelId:message.channel.id,messageId:null,players:[],called:[],createdAt:Date.now()};
+  const game = {status:'lobby',hostId:author.id,channelId:message.channel.id,messageId:null,players:[],called:[],createdAt:Date.now()};
   if (!(await save(client,guildId,game))) {
     await message.reply('❌ Could not save the Bingo lobby. Please try again later.');
     return;
