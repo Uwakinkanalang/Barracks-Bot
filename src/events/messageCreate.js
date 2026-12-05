@@ -170,11 +170,53 @@ async function handleLyricsPrefix(message, client, query) {
   for (let index = 1; index < embeds.length; index++) await message.channel.send({ embeds: [embeds[index]] });
 }
 
+
+async function sendVoicePatrolProgress(message, client) {
+  const stateKey = `guild:${message.guild.id}:voicePatrol:${message.author.id}`;
+  const state = await client.db.get(stateKey, {});
+  const now = Date.now();
+  const requiredMs = 3 * 60 * 60 * 1000;
+  const cooldownMs = 24 * 60 * 60 * 1000;
+  const lastRewardAt = Number(state?.lastRewardAt) || 0;
+  const cooldownEndsAt = lastRewardAt + cooldownMs;
+  const onCooldown = lastRewardAt > 0 && now < cooldownEndsAt;
+  let progressMs = Math.max(0, Number(state?.progressMs) || 0);
+  const voiceChannelId = message.member?.voice?.channelId;
+  if (!onCooldown && voiceChannelId && voiceChannelId === state?.activeChannelId && voiceChannelId !== message.guild.afkChannelId) {
+    progressMs += Math.max(0, Math.min(now - (Number(state?.lastTickAt) || now), 30_000));
+  }
+  const percent = Math.floor((Math.min(progressMs, requiredMs) / requiredMs) * 100);
+  const totalMinutes = Math.floor(Math.min(progressMs, requiredMs) / 60_000);
+  const duration = `${Math.floor(totalMinutes / 60)}h ${totalMinutes % 60}m`;
+  const remainingMinutes = Math.ceil(Math.max(0, requiredMs - progressMs) / 60_000);
+  const remaining = `${Math.floor(remainingMinutes / 60)}h ${remainingMinutes % 60}m`;
+  const bar = '🟩'.repeat(Math.round(percent / 10)) + '⬛'.repeat(10 - Math.round(percent / 10));
+  const embed = new EmbedBuilder()
+    .setColor(0x3D7A4A)
+    .setTitle('🎖️ VOICE PATROL')
+    .setDescription(
+      `**Progress:** ${duration} / 3h (${percent}%)\n${bar}\n\n**Time remaining:** ${onCooldown ? 'Cooldown active' : remaining}\n**Reward:** ₱30,000 bCash\n**Next reward:** ${onCooldown ? '<t:' + Math.floor(cooldownEndsAt / 1000) + ':R>' : 'Available after 3 hours'}\n\n_Stay in a voice channel to earn progress automatically. Solo voice counts; AFK channel does not._`
+    )
+    .setFooter({ text: 'Barracks • Voice Patrol • Automatic rewards' })
+    .setTimestamp();
+  await message.reply({ embeds: [embed] });
+}
+
 export default {
   name: Events.MessageCreate,
   async execute(message, client) {
     try {
       if (message.author.bot || !message.guild) return;
+
+      if (message.content.trim().toLowerCase() === 'b!voicepatrol') {
+        try {
+          await sendVoicePatrolProgress(message, client);
+        } catch (error) {
+          logger.error('Voice Patrol progress command failed:', error);
+          await message.reply('❌ I could not load your Voice Patrol progress right now.').catch(() => {});
+        }
+        return;
+      }
 
       logger.debug(`Message received from ${message.author.tag}: ${message.content}`);
 
