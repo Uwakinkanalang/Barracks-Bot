@@ -74,7 +74,7 @@ export async function createBingoLobby(message,client) {
   await message.reply('✅ Barracks Bingo lobby created: ' + panel.url);
 }
 
-export async function handleBingoButton(interaction,client) {
+async function handleBingoButtonLocked(interaction,client) {
   const [,action,guildId] = interaction.customId.split(':');
   if (interaction.guildId !== guildId) { await interaction.reply({content:'This Bingo panel belongs to another server.',ephemeral:true}); return; }
   const game = await client.db.get(KEY(guildId),null);
@@ -127,5 +127,31 @@ export async function handleBingoButton(interaction,client) {
     if (!(await setEconomyData(client,guildId,interaction.user.id,data))) { await interaction.reply({content:'Prize payout could not be saved. Contact staff.',ephemeral:true}); return; }
     game.status='finished'; game.winnerId=interaction.user.id; game.prize=prize; await save(client,guildId,game);
     await interaction.update({embeds:[new EmbedBuilder().setColor(0xD4A017).setTitle('🏆 BARRACKS BINGO — WINNER!').setDescription('Congratulations <@' + interaction.user.id + '>!\n\nPrize: **₱' + prize.toLocaleString() + ' bCash**\nHouse share: **₱' + (pool-prize).toLocaleString() + '**')],components:[]});
+  }
+}
+
+
+// Serialize button actions per guild in this Node process. This prevents two
+// simultaneous join/leave/claim clicks from reading and overwriting stale game state.
+const guildActionQueues = new Map();
+
+export async function handleBingoButton(interaction,client) {
+  const parts = interaction.customId.split(':');
+  const guildId = parts[2];
+  if (!guildId) {
+    await interaction.reply({content:'Invalid Bingo panel action.',ephemeral:true});
+    return;
+  }
+
+  const previous = guildActionQueues.get(guildId) || Promise.resolve();
+  let release;
+  const current = new Promise(resolve => { release = resolve; });
+  guildActionQueues.set(guildId,current);
+  await previous.catch(() => {});
+  try {
+    return await handleBingoButtonLocked(interaction,client);
+  } finally {
+    release();
+    if (guildActionQueues.get(guildId) === current) guildActionQueues.delete(guildId);
   }
 }
