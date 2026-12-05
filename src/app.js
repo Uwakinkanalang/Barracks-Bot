@@ -122,14 +122,17 @@ class TitanBot extends Client {
     const configuredPort = Number(this.config.api?.port || process.env.PORT || 3000);
     const maxPortRetryAttempts = Number(process.env.PORT_RETRY_ATTEMPTS || 5);
     const host = process.env.WEB_HOST || '0.0.0.0';
-    const allowedOrigins = (process.env.CORS_ORIGIN || 'https://uwakinkanalang.github.io')
-      .split(',')
-      .map(origin => origin.trim())
-      .filter(Boolean);
+    const allowedOrigins = new Set([
+      'https://uwakinkanalang.github.io',
+      ...(process.env.CORS_ORIGIN || '')
+        .split(',')
+        .map(origin => origin.trim())
+        .filter(Boolean),
+    ]);
 
     app.use((req, res, next) => {
       const origin = req.headers.origin;
-      if (origin && allowedOrigins.includes(origin)) {
+      if (origin && allowedOrigins.has(origin)) {
         res.setHeader('Access-Control-Allow-Origin', origin);
         res.setHeader('Vary', 'Origin');
         res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
@@ -138,7 +141,7 @@ class TitanBot extends Client {
       }
 
       if (req.method === 'OPTIONS') {
-        if (!origin || !allowedOrigins.includes(origin)) {
+        if (!origin || !allowedOrigins.has(origin)) {
           return res.sendStatus(403);
         }
         return res.sendStatus(204);
