@@ -201,7 +201,7 @@ async function handlePrefixCommand(message, client) {
     const trimmedContent = message.content.trim();
 
     // Voice Patrol progress command (view-only; rewards are automatic).
-    if (/^b!voicepatrol\\s*$/i.test(trimmedContent)) {
+    if (/^b!voicepatrol\s*$/i.test(trimmedContent)) {
       try {
         const stateKey = `guild:${message.guild.id}:voicePatrol:${message.author.id}`;
         const state = await client.db.get(stateKey, {
@@ -240,11 +240,11 @@ async function handlePrefixCommand(message, client) {
           .setColor(0x3D7A4A)
           .setTitle('🎖️ VOICE PATROL')
           .setDescription(
-            '**Progress:** ' + formatDuration(boundedProgress) + ' / 3h (' + percent + '%)\\n' +
-            bar + '\\n\\n' +
-            '**Time remaining:** ' + (onCooldown ? 'Cooldown must finish first' : formatDuration(remainingMs)) + '\\n' +
-            '**Reward:** ₱30,000 bCash\\n' +
-            '**Next reward:** ' + cooldownText + '\\n\\n' +
+            '**Progress:** ' + formatDuration(boundedProgress) + ' / 3h (' + percent + '%)\n' +
+            bar + '\n\n' +
+            '**Time remaining:** ' + (onCooldown ? 'Cooldown must finish first' : formatDuration(remainingMs)) + '\n' +
+            '**Reward:** ₱30,000 bCash\n' +
+            '**Next reward:** ' + cooldownText + '\n\n' +
             '_Stay in a voice channel to earn progress automatically. Solo voice counts; AFK channel does not._'
           )
           .setFooter({ text: 'Barracks • Voice Patrol • Automatic rewards' })
@@ -328,11 +328,11 @@ async function handlePrefixCommand(message, client) {
       }
       const jackpot = Number(state.jackpot) || 0;
       const announcement =
-        `🎟️ **BARRACKS LOTTO!** 🎖️\\n\\n` +
-        `Hurry, soldiers! Join now for the **${String(lottoConfig.drawHour).padStart(2,'0')}:${String(lottoConfig.drawMinute).padStart(2,'0')} PHT Draw!** 🏆\\n\\n` +
-        `💰 **Current Jackpot: ₱${jackpot.toLocaleString()} bCash**\\n` +
-        `🎫 Tickets: **₱${lottoConfig.ticketPrice.toLocaleString()} bCash**\\n\\n` +
-        `Enter here: <#${announcementChannelId}>\\n\\n` +
+        `🎟️ **BARRACKS LOTTO!** 🎖️\n\n` +
+        `Hurry, soldiers! Join now for the **${String(lottoConfig.drawHour).padStart(2,'0')}:${String(lottoConfig.drawMinute).padStart(2,'0')} PHT Draw!** 🏆\n\n` +
+        `💰 **Current Jackpot: ₱${jackpot.toLocaleString()} bCash**\n` +
+        `🎫 Tickets: **₱${lottoConfig.ticketPrice.toLocaleString()} bCash**\n\n` +
+        `Enter here: <#${announcementChannelId}>\n\n` +
         `🍀 Good luck, soldiers! 🫡`;
       await announcementChannel.send({ content: announcement });
       await message.reply(`✅ Lotto announcement sent to <#${announcementChannelId}> with the current jackpot of **₱${jackpot.toLocaleString()} bCash**.`);
