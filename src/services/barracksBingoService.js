@@ -194,7 +194,7 @@ async function handleBingoButtonLocked(interaction,client) {
     }
     game.payoutStatus='paid';
     await save(client,guildId,game);
-    await interaction.update({embeds:[new EmbedBuilder().setColor(0xD4A017).setTitle('🏆 BARRACKS BINGO — WINNER!').setDescription('Congratulations <@' + interaction.user.id + '>!\\n\\nPrize: **₱' + prize.toLocaleString() + ' bCash**\\nHouse share: **₱' + (pool-prize).toLocaleString() + '**')],components:[]});
+    await interaction.update({embeds:[new EmbedBuilder().setColor(0xD4A017).setTitle('🏆 BARRACKS BINGO — WINNER!').setDescription('Congratulations <@' + interaction.user.id + '>!\n\nPrize: **₱' + prize.toLocaleString() + ' bCash**\nHouse share: **₱' + (pool-prize).toLocaleString() + '**')],components:[]});
   }
 }
 
