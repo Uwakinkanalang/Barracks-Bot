@@ -177,11 +177,24 @@ async function handleBingoButtonLocked(interaction,client) {
     if (game.status !== 'playing' || !player) { await interaction.reply({content:'You are not eligible to claim this round.',ephemeral:true}); return; }
     if (!hasBingo(player.card,game.called)) { await interaction.reply({content:'❌ No valid BINGO yet. Keep playing!',ephemeral:true}); return; }
     const pool = game.players.length * ENTRY_FEE, prize = Math.floor(pool * (1-HOUSE_RATE));
+    const previousStatus = game.status;
+    game.status='finished'; game.winnerId=interaction.user.id; game.prize=prize; game.payoutStatus='pending';
+    if (!(await save(client,guildId,game))) {
+      game.status=previousStatus; delete game.winnerId; delete game.prize; delete game.payoutStatus;
+      await interaction.reply({content:'Could not securely record the winning claim. No prize was paid. Please try again.',ephemeral:true});
+      return;
+    }
     const data = await getEconomyData(client,guildId,interaction.user.id);
     data.wallet = (Number(data.wallet)||0) + prize;
-    if (!(await setEconomyData(client,guildId,interaction.user.id,data))) { await interaction.reply({content:'Prize payout could not be saved. Contact staff.',ephemeral:true}); return; }
-    game.status='finished'; game.winnerId=interaction.user.id; game.prize=prize; await save(client,guildId,game);
-    await interaction.update({embeds:[new EmbedBuilder().setColor(0xD4A017).setTitle('🏆 BARRACKS BINGO — WINNER!').setDescription('Congratulations <@' + interaction.user.id + '>!\n\nPrize: **₱' + prize.toLocaleString() + ' bCash**\nHouse share: **₱' + (pool-prize).toLocaleString() + '**')],components:[]});
+    if (!(await setEconomyData(client,guildId,interaction.user.id,data))) {
+      game.payoutStatus='failed';
+      await save(client,guildId,game);
+      await interaction.reply({content:'⚠️ Your winning claim is recorded, but the prize payout failed. Do not claim again; contact staff for manual payout.',ephemeral:true});
+      return;
+    }
+    game.payoutStatus='paid';
+    await save(client,guildId,game);
+    await interaction.update({embeds:[new EmbedBuilder().setColor(0xD4A017).setTitle('🏆 BARRACKS BINGO — WINNER!').setDescription('Congratulations <@' + interaction.user.id + '>!\\n\\nPrize: **₱' + prize.toLocaleString() + ' bCash**\\nHouse share: **₱' + (pool-prize).toLocaleString() + '**')],components:[]});
   }
 }
 
