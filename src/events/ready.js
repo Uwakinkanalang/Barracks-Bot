@@ -7,6 +7,7 @@ import { reconcileLevelRoles } from "../services/leveling/levelRoleSyncService.j
 import { initRiffyAfterReady } from "../services/music/riffySetup.js";
 import { processEvents } from "../commands/Community/event.js";
 import { initializeInviteTracking } from "../utils/inviteRewards.js";
+import { startVoicePatrol } from "../services/voicePatrolService.js";
 
 export default {
   name: Events.ClientReady,
@@ -21,6 +22,7 @@ export default {
       startupLog(`Loaded ${client.commands.size} commands`);
 
       await initializeInviteTracking(client);
+      startVoicePatrol(client);
 
       await processEvents(client);
       setInterval(() => processEvents(client).catch(error => logger.error("Event scheduler failed:", error)), 30_000);
