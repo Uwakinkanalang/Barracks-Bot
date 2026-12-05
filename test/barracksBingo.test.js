@@ -39,6 +39,7 @@ test('detects horizontal, vertical, and diagonal wins', () => {
   assert.equal(hasBingo(card, [1,16,31,46,61]), true);
   assert.equal(hasBingo(card, [1,2,3,4,5]), true);
   assert.equal(hasBingo(card, [1,17,48,65]), true);
+  assert.equal(hasBingo(card, [61,47,18,4]), true);
 });
 
 test('detects full house', () => {
