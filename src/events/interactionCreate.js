@@ -371,6 +371,11 @@ export default {
             }
           }
         } else if (interaction.isButton()) {
+          if (interaction.customId.startsWith('bingo:')) {
+            const { handleBingoButton } = await import('../services/barracksBingoService.js');
+            await handleBingoButton(interaction, client);
+            return;
+          }
           if (interaction.customId.startsWith('tournament:accept:')) {
             await interaction.deferReply({ flags: MessageFlags.Ephemeral });
             const [, , guildId, inviteToken] = interaction.customId.split(':');
