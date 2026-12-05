@@ -58,24 +58,53 @@ function panelPayload(guildId, game) {
     )
   ]};
 }
-async function save(client,guildId,game) { await client.db.set(KEY(guildId),game); }
+function hasDurableDatabase(client) {
+  const db = client?.db;
+  if (!db || typeof db.get !== 'function' || typeof db.set !== 'function') return false;
+  if (typeof db.isDegraded === 'function' && db.isDegraded()) return false;
+  if (typeof db.getStatus === 'function' && db.getStatus()?.isDegraded) return false;
+  return true;
+}
+
+async function save(client,guildId,game) {
+  const key = KEY(guildId);
+  const saved = await client.db.set(key,game);
+  if (saved === false) return false;
+  const check = await client.db.get(key,null);
+  return Boolean(check && check.status === game.status && check.createdAt === game.createdAt && check.players?.length === game.players.length && check.called?.length === game.called.length);
+}
 
 export async function createBingoLobby(message,client) {
+  if (!hasDurableDatabase(client)) {
+    await message.reply('❌ Bingo is unavailable because persistent database storage is offline. No bCash has been charged.');
+    return;
+  }
   const guildId = message.guild.id;
   const old = await client.db.get(KEY(guildId),null);
   if (old && ['lobby','playing'].includes(old.status)) {
     await message.reply('❌ A Barracks Bingo round is already active in this server.'); return;
   }
   const game = {status:'lobby',hostId:message.author.id,channelId:message.channel.id,messageId:null,players:[],called:[],createdAt:Date.now()};
-  await save(client,guildId,game);
+  if (!(await save(client,guildId,game))) {
+    await message.reply('❌ Could not save the Bingo lobby. Please try again later.');
+    return;
+  }
   const panel = await message.channel.send(panelPayload(guildId,game));
   game.messageId = panel.id;
-  await save(client,guildId,game);
+  if (!(await save(client,guildId,game))) {
+    await panel.edit({content:'❌ Bingo lobby could not be saved. This round is cancelled.',embeds:[],components:[]}).catch(() => {});
+    await client.db.delete(KEY(guildId));
+    return;
+  }
   await message.reply('✅ Barracks Bingo lobby created: ' + panel.url);
 }
 
 async function handleBingoButtonLocked(interaction,client) {
   const [,action,guildId] = interaction.customId.split(':');
+  if (!hasDurableDatabase(client)) {
+    await interaction.reply({content:'Bingo is temporarily unavailable because persistent database storage is offline. No bCash has been charged.',ephemeral:true});
+    return;
+  }
   if (interaction.guildId !== guildId) { await interaction.reply({content:'This Bingo panel belongs to another server.',ephemeral:true}); return; }
   const game = await client.db.get(KEY(guildId),null);
   if (!game || !['lobby','playing'].includes(game.status)) { await interaction.reply({content:'There is no active Bingo round.',ephemeral:true}); return; }
