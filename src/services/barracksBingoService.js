@@ -119,16 +119,39 @@ async function handleBingoButtonLocked(interaction,client) {
     if ((Number(data.wallet)||0) < ENTRY_FEE) { await interaction.reply({content:'You need ₱10,000 in your wallet to join.',ephemeral:true}); return; }
     data.wallet -= ENTRY_FEE;
     if (!(await setEconomyData(client,guildId,interaction.user.id,data))) { await interaction.reply({content:'Could not save your entry. No fee was taken.',ephemeral:true}); return; }
-    game.players.push({userId:interaction.user.id,card:makeCard()});
-    await save(client,guildId,game); await interaction.update(panelPayload(guildId,game)); return;
+    const joinedPlayer = {userId:interaction.user.id,card:makeCard()};
+    game.players.push(joinedPlayer);
+    if (!(await save(client,guildId,game))) {
+      game.players = game.players.filter(p => p.userId !== interaction.user.id);
+      const rollback = await getEconomyData(client,guildId,interaction.user.id);
+      rollback.wallet = (Number(rollback.wallet)||0) + ENTRY_FEE;
+      const refunded = await setEconomyData(client,guildId,interaction.user.id,rollback);
+      await interaction.reply({content:refunded
+        ? '❌ Your Bingo entry could not be saved. Your ₱10,000 entry fee was refunded.'
+        : '⚠️ Your Bingo entry could not be saved and the automatic refund failed. Please contact staff immediately.',
+        ephemeral:true});
+      return;
+    }
+    await interaction.update(panelPayload(guildId,game)); return;
   }
   if (action === 'leave') {
     if (game.status !== 'lobby' || !player) { await interaction.reply({content:'You cannot leave this round.',ephemeral:true}); return; }
+    const removedPlayer = player;
+    game.players = game.players.filter(p=>p.userId!==interaction.user.id);
+    if (!(await save(client,guildId,game))) {
+      game.players.push(removedPlayer);
+      await interaction.reply({content:'❌ Could not save your departure. Your entry remains active and no refund was issued.',ephemeral:true});
+      return;
+    }
     const data = await getEconomyData(client,guildId,interaction.user.id);
     data.wallet = (Number(data.wallet)||0) + ENTRY_FEE;
-    await setEconomyData(client,guildId,interaction.user.id,data);
-    game.players = game.players.filter(p=>p.userId!==interaction.user.id);
-    await save(client,guildId,game); await interaction.update(panelPayload(guildId,game)); return;
+    if (!(await setEconomyData(client,guildId,interaction.user.id,data))) {
+      game.players.push(removedPlayer);
+      await save(client,guildId,game);
+      await interaction.reply({content:'⚠️ Your refund could not be saved. Your entry was restored; please contact staff if this persists.',ephemeral:true});
+      return;
+    }
+    await interaction.update(panelPayload(guildId,game)); return;
   }
   const manager = interaction.memberPermissions?.has('ManageGuild');
   if (['start','call'].includes(action) && interaction.user.id !== game.hostId && !manager) {
@@ -136,7 +159,9 @@ async function handleBingoButtonLocked(interaction,client) {
   }
   if (action === 'start') {
     if (game.status !== 'lobby' || game.players.length < MIN_PLAYERS) { await interaction.reply({content:'At least 2 players are required.',ephemeral:true}); return; }
-    game.status = 'playing'; await save(client,guildId,game); await interaction.update(panelPayload(guildId,game)); return;
+    game.status = 'playing';
+    if (!(await save(client,guildId,game))) { game.status = 'lobby'; await interaction.reply({content:'Could not save the round start. Please try again.',ephemeral:true}); return; }
+    await interaction.update(panelPayload(guildId,game)); return;
   }
   if (action === 'call') {
     if (game.status !== 'playing') { await interaction.reply({content:'The round is not running.',ephemeral:true}); return; }
@@ -144,7 +169,8 @@ async function handleBingoButtonLocked(interaction,client) {
     if (!remaining.length) { await interaction.reply({content:'All numbers have been called.',ephemeral:true}); return; }
     const n = remaining[Math.floor(Math.random()*remaining.length)];
     const letter = n<=15?'B':n<=30?'I':n<=45?'N':n<=60?'G':'O';
-    game.called.push(n); await save(client,guildId,game);
+    game.called.push(n);
+    if (!(await save(client,guildId,game))) { game.called.pop(); await interaction.reply({content:'Could not save that number call. No number was consumed; please try again.',ephemeral:true}); return; }
     await interaction.update({...panelPayload(guildId,game),content:'📣 **' + letter + '-' + n + '**'}); return;
   }
   if (action === 'claim') {
