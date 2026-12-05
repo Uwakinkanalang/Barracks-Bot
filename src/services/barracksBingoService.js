@@ -7,7 +7,7 @@ const MAX_PLAYERS = 50;
 const HOUSE_RATE = 0.10;
 const KEY = guildId => 'guild:' + guildId + ':barracksBingo';
 
-function makeCard() {
+export function makeCard() {
   const ranges = [[1,15],[16,30],[31,45],[46,60],[61,75]];
   const columns = ranges.map(([min,max]) => {
     const values = [];
@@ -27,7 +27,7 @@ function cardText(card, called) {
     return (hit ? '🟩' : '⬛') + value;
   }).join(' │ ')).join('\n');
 }
-function hasBingo(card, called) {
+export function hasBingo(card, called) {
   const marked = (r,c) => card[r][c] === 'FREE' || called.includes(card[r][c]);
   const lines = [];
   for (let r=0;r<5;r++) lines.push(Array.from({length:5},(_,c)=>marked(r,c)));
