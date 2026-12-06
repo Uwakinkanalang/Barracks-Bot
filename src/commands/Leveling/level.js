@@ -36,6 +36,12 @@ export default {
     const currentXp = Math.max(0, data.xp || 0);
     const totalXp = Math.max(0, data.totalXp || 0);
     const remainingXp = Math.max(0, xpNeeded - currentXp);
+    const progress = xpNeeded > 0 ? Math.min(100, Math.floor((currentXp / xpNeeded) * 100)) : 100;
+    const progressLength = 18;
+    const filledBlocks = Math.round((progress / 100) * progressLength);
+    const progressBar = '▰'.repeat(filledBlocks) + '▱'.repeat(progressLength - filledBlocks);
+    const nextReward = rewards.find((reward) => reward.level > data.level);
+    const xpMultiplier = Number(levelingConfig.xpMultiplier) || 1;
 
     const rewards = Object.entries(levelingConfig.roleRewards || {})
       .map(([level, roleId]) => ({ level: Number(level), roleId }))
@@ -52,7 +58,7 @@ export default {
     const displayName = targetUser.globalName || targetUser.username;
 
     const embed = new EmbedBuilder()
-      .setColor('#000000')
+      .setColor('#2ecc71')
       .setAuthor({
         name: `${displayName}'s Level`,
         iconURL: targetUser.displayAvatarURL({ size: 128 }),
