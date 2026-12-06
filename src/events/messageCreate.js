@@ -179,6 +179,19 @@ async function sendVoicePatrolProgress(message, client, targetUser = message.aut
   const barLength = 20;
   const filled = Math.round((percent / 100) * barLength);
   const bar = '▰'.repeat(filled) + '▱'.repeat(barLength - filled);
+  const formatDuration = ms => {
+    const totalMinutes = Math.floor(Math.max(0, ms) / 60_000);
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
+  };
+
+  const remaining = status.remainingMs === 0 ? 'Reward ready!' : formatDuration(status.remainingMs);
+  const voiceChannel = targetMember?.voice?.channel;
+  const isOnPatrol = Boolean(status.isInEligibleVoice && voiceChannel);
+  const channelStatus = isOnPatrol
+    ? `🟢 **In voice:** <#${voiceChannel.id}>\nProgress is being tracked automatically.`
+    : '⚪ **Not in an eligible voice channel**\nJoin a voice channel to continue your patrol.';
   const progressMessage = percent >= 100
     ? '🏆 **Mission complete!** Your reward is ready automatically.'
     : percent >= 75
@@ -186,14 +199,19 @@ async function sendVoicePatrolProgress(message, client, targetUser = message.aut
       : percent >= 40
         ? '💪 **Good progress!** Stay active and keep going.'
         : '🎙️ **Your patrol has started.** Stay in voice and build your progress.';
+
+  const embed = new EmbedBuilder()
+    .setColor(isOnPatrol ? 0x2ECC71 : 0x7F8C8D)
+    .setTitle('🎖️ DAILY QUEST • VOICE PATROL')
     .setDescription(
-      'Earn **₱30,000 bCash** for every **4 hours** of voice patrol.\\n\\n' +
-      `**MISSION PROGRESS**  •  ${percent}%\\n` +
-      `[${bar}]\\n` +
-      `⏱️ **${formatDuration(progress)} / 4h 00m**\\n\\n` +
+      'Earn **₱30,000 bCash** for every **4 hours** of voice patrol.\n\n' +
+      `**MISSION PROGRESS** • ${percent}%\n` +
+      `[${bar}]\n` +
+      `⏱️ **${formatDuration(progress)} / 4h 00m**\n\n` +
       progressMessage
     )
     .addFields(
+      { name: '📡 PATROL STATUS', value: channelStatus, inline: false },
       { name: '⏳ Time Remaining', value: `**${remaining}**`, inline: true },
       { name: '💰 Mission Reward', value: '**₱30,000 bCash**', inline: true },
       { name: '🏅 Rewards Earned Today', value: `**${status.rewardsToday || 0}**`, inline: true },
