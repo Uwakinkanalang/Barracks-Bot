@@ -40,8 +40,6 @@ export default {
     const progressLength = 18;
     const filledBlocks = Math.round((progress / 100) * progressLength);
     const progressBar = '▰'.repeat(filledBlocks) + '▱'.repeat(progressLength - filledBlocks);
-    const nextReward = rewards.find((reward) => reward.level > data.level);
-    const xpMultiplier = Number(levelingConfig.xpMultiplier) || 1;
 
     const rewards = Object.entries(levelingConfig.roleRewards || {})
       .map(([level, roleId]) => ({ level: Number(level), roleId }))
@@ -54,7 +52,8 @@ export default {
     const currentRankText = currentRank
       ? `<@&${currentRank.roleId}>`
       : 'Unranked';
-
+    const nextReward = rewards.find((reward) => reward.level > data.level);
+    const xpMultiplier = Number(levelingConfig.xpMultiplier) || 1;
     const displayName = targetUser.globalName || targetUser.username;
 
     const embed = new EmbedBuilder()
@@ -65,14 +64,20 @@ export default {
       })
       .setThumbnail(targetUser.displayAvatarURL({ size: 256 }))
       .setDescription([
-        `**Level:** ${data.level}`,
+        `**Level ${data.level}**`,
         `**Rank:** ${currentRankText}`,
         `**Leaderboard Rank:** ${leaderboardRank > 0 ? `#${leaderboardRank}` : 'Unranked'}`,
         '',
-        `**EXP:** ${currentXp.toLocaleString('en-US')} / ${xpNeeded.toLocaleString('en-US')} XP`,
+        `${progressBar} **${progress}%**`,
+        `${currentXp.toLocaleString('en-US')} / ${xpNeeded.toLocaleString('en-US')} XP to Level ${data.level + 1}`,
         '',
-      ].join('\n'))
-      .setFooter({ text: 'Keep chatting to earn more XP!' })
+        `**Total XP:** ${totalXp.toLocaleString('en-US')}`,
+        `⚡ **XP Boost:** x${xpMultiplier.toLocaleString('en-US')}`,
+        nextReward
+          ? `🎁 **Next reward:** <@&${nextReward.roleId}> at Level ${nextReward.level} (${nextReward.level - data.level} levels to go)`
+          : '🎁 **Next reward:** No further rank rewards configured',
+      ].join('\\n'))
+      .setFooter({ text: `Keep chatting to earn more XP • ${remainingXp.toLocaleString('en-US')} XP to go` })
       .setTimestamp();
 
     return InteractionHelper.safeEditReply(interaction, {
