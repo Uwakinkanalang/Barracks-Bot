@@ -63,7 +63,7 @@ export default {
       `**LEVEL ${data.level}**  •  ${currentRankText}`,
       '',
       `**XP PROGRESS**  ·  **${progress}%**`,
-      ``${progressBar}``,
+      `\`${progressBar}\``,
       `**${currentXp.toLocaleString('en-US')} / ${xpNeeded.toLocaleString('en-US')} XP**`,
       `*${remainingXp.toLocaleString('en-US')} XP until the next level*`,
     ].join('\n');
