@@ -24,11 +24,17 @@ async function saveState(client, guildId, userId, state) {
 }
 
 async function announceReward(client, guild, channelId, userId) {
-  const content = `🎖️ <@${userId}> completed **Voice Patrol** and earned **₱${REWARD_AMOUNT.toLocaleString('en-US')} bCash**!`;
+  const reward = `₱${REWARD_AMOUNT.toLocaleString('en-US')} bCash`;
   try {
     await client.rest.post(Routes.channelMessages(channelId), {
       body: {
-        content,
+        embeds: [{
+          color: 0x2ECC71,
+          title: '🎖️ VOICE PATROL COMPLETED!',
+          description: `Congratulations, <@${userId}>!\nYou've successfully completed your **Voice Patrol**.`,
+          fields: [{ name: '🪙 Reward', value: `**${reward}**`, inline: true }],
+          footer: { text: 'BARRACKS • DAILY QUEST' },
+        }],
         allowed_mentions: { parse: [], users: [userId] },
       },
     });
