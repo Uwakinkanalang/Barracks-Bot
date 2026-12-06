@@ -42,9 +42,10 @@ export default {
       ? Math.max(0, Math.min(100, Math.floor((currentXp / xpNeeded) * 100)))
       : 100;
 
-    const progressLength = 18;
-    const filledBlocks = Math.round((progress / 100) * progressLength);
-    const progressBar = '▰'.repeat(filledBlocks) + '▱'.repeat(progressLength - filledBlocks);
+    // Emoji segments render consistently in Discord embeds (no ANSI formatting).
+    const progressLength = 10;
+    const filledBlocks = Math.min(progressLength, Math.floor((progress / 100) * progressLength));
+    const progressBar = '🟩'.repeat(filledBlocks) + '⬛'.repeat(progressLength - filledBlocks);
 
     const rewards = Object.entries(levelingConfig.roleRewards || {})
       .map(([level, roleId]) => ({ level: Number(level), roleId }))
