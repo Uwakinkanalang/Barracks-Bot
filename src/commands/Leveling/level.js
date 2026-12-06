@@ -87,9 +87,13 @@ export default {
           inline: true,
         },
         {
-          name: 'XP Boost',
-          value: `**x${xpMultiplier.toLocaleString('en-US')}**`,
-          inline: true,
+          name: '⚡ XP BOOSTS',
+          value: [
+            `⚡ **XP Boost: x${xpMultiplier.toLocaleString('en-US')}** (Server Tag +50%)`,
+            'You can earn more XP by boosting the server (+50%).',
+            '🚀 **Booster Boost: x2.0**',
+          ].join('\n'),
+          inline: false,
         },
         {
           name: '🎁 Next Rank Reward',
