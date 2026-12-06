@@ -172,8 +172,8 @@ async function handleLyricsPrefix(message, client, query) {
 }
 
 
-async function sendVoicePatrolProgress(message, client) {
-  const status = await getVoicePatrolStatus(client, message.guild.id, message.author.id);
+async function sendVoicePatrolProgress(message, client, targetUser = message.author, targetMember = message.member) {
+  const status = await getVoicePatrolStatus(client, message.guild.id, targetUser.id);
   const progress = Math.min(status.progressMs, status.requiredVoiceMs);
   const percent = Math.min(100, Math.floor((progress / status.requiredVoiceMs) * 100));
   const filled = Math.round(percent / 10);
@@ -200,7 +200,8 @@ async function sendVoicePatrolProgress(message, client) {
       { name: '💰 Mission Reward', value: '**₱30,000 bCash**', inline: true },
       { name: '🏅 Rewards Earned Today', value: `**${status.rewardsToday || 0}**`, inline: true },
     )
-    .setThumbnail(message.author.displayAvatarURL({ size: 256 }))
+    .setAuthor({ name: `${targetMember?.displayName || targetUser.username}'s Voice Patrol`, iconURL: targetUser.displayAvatarURL({ size: 128 }) })
+    .setThumbnail(targetUser.displayAvatarURL({ size: 256 }))
     .setFooter({ text: 'BARRACKS • DAILY QUEST • Resets at 12:00 AM PHT' })
     .setTimestamp();
 
@@ -213,12 +214,25 @@ export default {
     try {
       if (message.author.bot || !message.guild) return;
 
-      if (message.content.trim().toLowerCase() === 'b!voicepatrol') {
+      const voicePatrolMatch = message.content.trim().match(/^b!voicepatrol(?:\\s+(<@!?\\d+>))?\\s*$/i);
+      if (voicePatrolMatch) {
         try {
-          await sendVoicePatrolProgress(message, client);
+          const targetUser = voicePatrolMatch[1]
+            ? (message.mentions.users.first() || await client.users.fetch(voicePatrolMatch[1].replace(/\\D/g, '')).catch(() => null))
+            : message.author;
+          if (!targetUser) {
+            await message.reply('❌ I could not find that member. Please mention a valid server member.');
+            return;
+          }
+          const targetMember = await message.guild.members.fetch(targetUser.id).catch(() => null);
+          if (!targetMember) {
+            await message.reply('❌ That user is not a member of this server.');
+            return;
+          }
+          await sendVoicePatrolProgress(message, client, targetUser, targetMember);
         } catch (error) {
           logger.error('Voice Patrol progress command failed:', error);
-          await message.reply('❌ I could not load your Voice Patrol progress right now.').catch(() => {});
+          await message.reply('❌ I could not load Voice Patrol progress right now.').catch(() => {});
         }
         return;
       }
