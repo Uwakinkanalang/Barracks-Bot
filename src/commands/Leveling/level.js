@@ -64,7 +64,7 @@ export default {
       `**XP PROGRESS**  ·  ${progress}%`,
       `\u001b[0m${progressBar}\u001b[0m`,
       `**${currentXp.toLocaleString('en-US')} / ${xpNeeded.toLocaleString('en-US')} XP**  ·  ${remainingXp.toLocaleString('en-US')} XP remaining`,
-    ].join('\\n');
+    ].join('\n');
 
     const embed = new EmbedBuilder()
       .setColor('#3B82F6')
