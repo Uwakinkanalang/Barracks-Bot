@@ -28,15 +28,20 @@ export default {
     }
 
     const targetUser = interaction.options.getUser('user') || interaction.user;
-    const member = interaction.guild.members.cache.get(targetUser.id) || await interaction.guild.members.fetch(targetUser.id).catch(() => null);
+    const member = interaction.guild.members.cache.get(targetUser.id)
+      || await interaction.guild.members.fetch(targetUser.id).catch(() => null);
     const data = await getUserLevelData(client, interaction.guildId, targetUser.id);
     const leaderboard = await getLeaderboard(client, interaction.guildId, 100000);
     const leaderboardRank = leaderboard.findIndex((entry) => entry.userId === targetUser.id) + 1;
-    const xpNeeded = getXpForLevel(data.level);
+
     const currentXp = Math.max(0, data.xp || 0);
     const totalXp = Math.max(0, data.totalXp || 0);
+    const xpNeeded = getXpForLevel(data.level);
     const remainingXp = Math.max(0, xpNeeded - currentXp);
-    const progress = xpNeeded > 0 ? Math.min(100, Math.floor((currentXp / xpNeeded) * 100)) : 100;
+    const progress = xpNeeded > 0
+      ? Math.max(0, Math.min(100, Math.floor((currentXp / xpNeeded) * 100)))
+      : 100;
+
     const progressLength = 18;
     const filledBlocks = Math.round((progress / 100) * progressLength);
     const progressBar = '▰'.repeat(filledBlocks) + '▱'.repeat(progressLength - filledBlocks);
@@ -45,39 +50,55 @@ export default {
       .map(([level, roleId]) => ({ level: Number(level), roleId }))
       .filter((reward) => Number.isInteger(reward.level))
       .sort((a, b) => a.level - b.level);
-    const earnedRewards = rewards
-      .filter((reward) => member?.roles.cache.has(reward.roleId))
-      .sort((a, b) => a.level - b.level);
+
+    const earnedRewards = rewards.filter((reward) => member?.roles.cache.has(reward.roleId));
     const currentRank = earnedRewards[earnedRewards.length - 1];
-    const currentRankText = currentRank
-      ? `<@&${currentRank.roleId}>`
-      : 'Unranked';
+    const currentRankText = currentRank ? `<@&${currentRank.roleId}>` : 'Unranked';
     const nextReward = rewards.find((reward) => reward.level > data.level);
     const xpMultiplier = Number(levelingConfig.xpMultiplier) || 1;
     const displayName = targetUser.globalName || targetUser.username;
 
+    const description = [
+      `**LEVEL ${data.level}**  •  ${currentRankText}`,
+      '',
+      `**XP PROGRESS**  ·  ${progress}%`,
+      `\u001b[0m${progressBar}\u001b[0m`,
+      `**${currentXp.toLocaleString('en-US')} / ${xpNeeded.toLocaleString('en-US')} XP**  ·  ${remainingXp.toLocaleString('en-US')} XP remaining`,
+    ].join('\\n');
+
     const embed = new EmbedBuilder()
-      .setColor('#2ecc71')
+      .setColor('#3B82F6')
       .setAuthor({
-        name: `${displayName}'s Level`,
+        name: `${displayName} • Barracks Level Profile`,
         iconURL: targetUser.displayAvatarURL({ size: 128 }),
       })
       .setThumbnail(targetUser.displayAvatarURL({ size: 256 }))
-      .setDescription([
-        `**Level ${data.level}**`,
-        `**Rank:** ${currentRankText}`,
-        `**Leaderboard Rank:** ${leaderboardRank > 0 ? `#${leaderboardRank}` : 'Unranked'}`,
-        '',
-        `${progressBar} **${progress}%**`,
-        `${currentXp.toLocaleString('en-US')} / ${xpNeeded.toLocaleString('en-US')} XP to Level ${data.level + 1}`,
-        '',
-        `**Total XP:** ${totalXp.toLocaleString('en-US')}`,
-        `⚡ **XP Boost:** x${xpMultiplier.toLocaleString('en-US')}`,
-        nextReward
-          ? `🎁 **Next reward:** <@&${nextReward.roleId}> at Level ${nextReward.level} (${nextReward.level - data.level} levels to go)`
-          : '🎁 **Next reward:** No further rank rewards configured',
-      ].join('\\n'))
-      .setFooter({ text: `Keep chatting to earn more XP • ${remainingXp.toLocaleString('en-US')} XP to go` })
+      .setDescription(description)
+      .addFields(
+        {
+          name: 'Total XP',
+          value: `**${totalXp.toLocaleString('en-US')}**`,
+          inline: true,
+        },
+        {
+          name: 'Leaderboard',
+          value: `**${leaderboardRank > 0 ? `#${leaderboardRank}` : 'Unranked'}**`,
+          inline: true,
+        },
+        {
+          name: 'XP Boost',
+          value: `**x${xpMultiplier.toLocaleString('en-US')}**`,
+          inline: true,
+        },
+        {
+          name: '🎁 Next Rank Reward',
+          value: nextReward
+            ? `<@&${nextReward.roleId}>  ·  **Level ${nextReward.level}** ( ${nextReward.level - data.level} levels to go )`
+            : 'No further rank rewards configured.',
+          inline: false,
+        },
+      )
+      .setFooter({ text: 'BARRACKS • Keep chatting and joining voice to earn XP' })
       .setTimestamp();
 
     return InteractionHelper.safeEditReply(interaction, {
