@@ -214,11 +214,11 @@ export default {
     try {
       if (message.author.bot || !message.guild) return;
 
-      const voicePatrolMatch = message.content.trim().match(/^b!voicepatrol(?:\\s+(<@!?\\d+>))?\\s*$/i);
+      const voicePatrolMatch = message.content.trim().match(/^b!voicepatrol(?:\s+(<@!?\d+>))?\s*$/i);
       if (voicePatrolMatch) {
         try {
           const targetUser = voicePatrolMatch[1]
-            ? (message.mentions.users.first() || await client.users.fetch(voicePatrolMatch[1].replace(/\\D/g, '')).catch(() => null))
+            ? (message.mentions.users.first() || await client.users.fetch(voicePatrolMatch[1].replace(/\D/g, '')).catch(() => null))
             : message.author;
           if (!targetUser) {
             await message.reply('❌ I could not find that member. Please mention a valid server member.');
