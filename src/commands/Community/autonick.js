@@ -7,7 +7,11 @@ import { getGuildConfig } from '../../services/config/guildConfig.js';
 
 const CONFIG_KEY = (guildId) => `guild:${guildId}:autonick_roles`;
 const DEFAULT_SERVER_MANAGER_ROLE_IDS = ['1466364437622423694', '988075359700418590'];
-const normalize = (items) => (Array.isArray(items) ? items : []).filter((x) => x && typeof x.roleId === 'string').map((x) => ({ ...x, prefix: String(x.prefix ?? ''), priority: Number(x.priority) || 0 })).sort((a, b) => b.priority - a.priority);
+// Convert common Discord-style emoji shortcodes to Unicode before using them
+// in nicknames. Discord nicknames cannot render custom server emoji markup.
+const EMOJI_SHORTCODES = { ':black_cat:': '🐈‍⬛' };
+const normalizeEmojiShortcodes = (value) => String(value ?? '').replace(/:[a-z0-9_+-]+:/gi, (code) => EMOJI_SHORTCODES[code] || code);
+const normalize = (items) => (Array.isArray(items) ? items : []).filter((x) => x && typeof x.roleId === 'string').map((x) => ({ ...x, prefix: normalizeEmojiShortcodes(x.prefix), priority: Number(x.priority) || 0 })).sort((a, b) => b.priority - a.priority);
 
 async function refreshGuildAutoNick(guild, configs, prefixesToStrip = configs.map(entry => entry.prefix)) {
   const client = guild.client;
@@ -146,7 +150,7 @@ export default {
     const role = interaction.options.getRole('role');
     try {
     if (sub === 'add') {
-      const prefix = interaction.options.getString('prefix').trim();
+      const prefix = normalizeEmojiShortcodes(interaction.options.getString('prefix').trim());
       const priority = interaction.options.getInteger('priority');
       if (!prefix) return InteractionHelper.safeEditReply(interaction, { content: 'Prefix cannot be empty.' });
       if (role.id === guild.id || role.managed || role.position >= (guild.members.me?.roles.highest.position ?? 0)) return InteractionHelper.safeEditReply(interaction, { content: 'I cannot manage that role. Choose a normal role below my highest role.' });
@@ -165,7 +169,7 @@ export default {
       const priority = interaction.options.getInteger('priority');
       if (prefix === null && priority === null) return InteractionHelper.safeEditReply(interaction, { content: 'Provide a new prefix, priority, or both.' });
       const previousConfigs = entries.map(entry => ({ ...entry }));
-      if (prefix !== null) { if (!prefix.trim()) return InteractionHelper.safeEditReply(interaction, { content: 'Prefix cannot be empty.' }); entries[index].prefix = prefix.trim(); }
+      if (prefix !== null) { if (!prefix.trim()) return InteractionHelper.safeEditReply(interaction, { content: 'Prefix cannot be empty.' }); entries[index].prefix = normalizeEmojiShortcodes(prefix.trim()); }
       if (priority !== null) entries[index].priority = priority;
       const updatedConfigs = normalize(entries);
       await client.db.set(CONFIG_KEY(guild.id), updatedConfigs);
