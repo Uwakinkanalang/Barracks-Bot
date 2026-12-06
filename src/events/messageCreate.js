@@ -14,6 +14,7 @@ import { getGuildConfig } from '../services/config/guildConfig.js';
 import { getCommandPrefix, getBotMessage, isBotOwner, isCommandCategoryEnabled, isMaintenanceMode } from '../config/bot.js';
 import { enforceAbuseProtection, formatCooldownDuration } from '../utils/abuseProtection.js';
 import { createEmbed } from '../utils/embeds.js';
+import { getVoicePatrolStatus } from '../services/voicePatrolService.js';
 import { isCommandEnabled } from '../services/commandAccessService.js';
 import { getItems as getBShopItems, getColorItems as getBShopColorItems, getBoosterColorItems as getBShopBoosterColorItems, buildShopPage as buildBShopPage, buildColorShopPage as buildBShopColorPage, buildBoosterColorShopPage as buildBShopBoosterColorPage } from '../commands/Economy/roleshop.js';
 import { handleClanShopPrefixCommand } from '../commands/Economy/clanshop.js';
@@ -172,30 +173,26 @@ async function handleLyricsPrefix(message, client, query) {
 
 
 async function sendVoicePatrolProgress(message, client) {
-  const stateKey = `guild:${message.guild.id}:voicePatrol:${message.author.id}`;
-  const state = await client.db.get(stateKey, {});
-  const now = Date.now();
-  const requiredMs = 3 * 60 * 60 * 1000;
-  const cooldownMs = 24 * 60 * 60 * 1000;
-  const lastRewardAt = Number(state?.lastRewardAt) || 0;
-  const cooldownEndsAt = lastRewardAt + cooldownMs;
-  const onCooldown = lastRewardAt > 0 && now < cooldownEndsAt;
-  let progressMs = Math.max(0, Number(state?.progressMs) || 0);
-  const voiceChannelId = message.member?.voice?.channelId;
-  if (!onCooldown && voiceChannelId && voiceChannelId === state?.activeChannelId && voiceChannelId !== message.guild.afkChannelId) {
-    progressMs += Math.max(0, Math.min(now - (Number(state?.lastTickAt) || now), 30_000));
-  }
-  const percent = Math.floor((Math.min(progressMs, requiredMs) / requiredMs) * 100);
-  const totalMinutes = Math.floor(Math.min(progressMs, requiredMs) / 60_000);
-  const duration = `${Math.floor(totalMinutes / 60)}h ${totalMinutes % 60}m`;
-  const remainingMinutes = Math.ceil(Math.max(0, requiredMs - progressMs) / 60_000);
-  const remaining = `${Math.floor(remainingMinutes / 60)}h ${remainingMinutes % 60}m`;
-  const bar = '🟩'.repeat(Math.round(percent / 10)) + '⬛'.repeat(10 - Math.round(percent / 10));
+  const status = await getVoicePatrolStatus(client, message.guild.id, message.author.id);
+  const progress = Math.min(status.progressMs, status.requiredVoiceMs);
+  const percent = Math.min(100, Math.floor((progress / status.requiredVoiceMs) * 100));
+  const filled = Math.round(percent / 10);
+  const bar = '🟩'.repeat(filled) + '⬛'.repeat(10 - filled);
+  const formatDuration = ms => {
+    const totalMinutes = Math.floor(Math.max(0, ms) / 60_000);
+    return `${Math.floor(totalMinutes / 60)}h ${totalMinutes % 60}m`;
+  };
+  const remaining = status.remainingMs === 0 ? 'Reward ready!' : formatDuration(status.remainingMs);
   const embed = new EmbedBuilder()
     .setColor(0x3D7A4A)
     .setTitle('🎖️ VOICE PATROL')
     .setDescription(
-      `**Progress:** ${duration} / 3h (${percent}%)\n${bar}\n\n**Time remaining:** ${onCooldown ? 'Cooldown active' : remaining}\n**Reward:** ₱30,000 bCash\n**Next reward:** ${onCooldown ? '<t:' + Math.floor(cooldownEndsAt / 1000) + ':R>' : 'Available after 3 hours'}\n\n_Stay in a voice channel to earn progress automatically. Solo voice counts; AFK channel does not._`
+      `**Progress:** ${formatDuration(progress)} / 4h (${percent}%)\\n` +
+      `${bar}\\n\\n` +
+      `**Time remaining:** ${remaining}\\n` +
+      `**Reward:** ₱30,000 bCash\\n` +
+      `**Next reward:** ${status.remainingMs === 0 ? 'Ready to be awarded automatically' : 'Available after 4 hours'}\\n\\n` +
+      `_Stay in a voice channel to earn progress automatically._`
     )
     .setFooter({ text: 'Barracks • Voice Patrol • Automatic rewards' })
     .setTimestamp();
@@ -241,63 +238,6 @@ async function handlePrefixCommand(message, client) {
     const prefix = guildConfig?.prefix || getCommandPrefix();
 
     const trimmedContent = message.content.trim();
-
-    // Voice Patrol progress command (view-only; rewards are automatic).
-    if (/^b!voicepatrol\s*$/i.test(trimmedContent)) {
-      try {
-        const stateKey = `guild:${message.guild.id}:voicePatrol:${message.author.id}`;
-        const state = await client.db.get(stateKey, {
-          progressMs: 0, lastRewardAt: 0, lastTickAt: Date.now(), activeChannelId: null,
-        });
-        const now = Date.now();
-        const requiredMs = 3 * 60 * 60 * 1000;
-        const cooldownMs = 24 * 60 * 60 * 1000;
-        const lastRewardAt = Number(state.lastRewardAt) || 0;
-        const cooldownEndsAt = lastRewardAt + cooldownMs;
-        const onCooldown = lastRewardAt > 0 && now < cooldownEndsAt;
-        let progressMs = Math.max(0, Number(state.progressMs) || 0);
-
-        // Include the most recent scan interval when the member is still in the tracked voice channel.
-        const voiceChannelId = message.member?.voice?.channelId;
-        if (!onCooldown && voiceChannelId && voiceChannelId === state.activeChannelId && voiceChannelId !== message.guild.afkChannelId) {
-          const lastTickAt = Number(state.lastTickAt) || now;
-          progressMs += Math.max(0, Math.min(now - lastTickAt, 30_000));
-        }
-
-        const boundedProgress = Math.min(progressMs, requiredMs);
-        const percent = Math.floor((boundedProgress / requiredMs) * 100);
-        const filled = Math.round(percent / 10);
-        const bar = '🟩'.repeat(filled) + '⬛'.repeat(10 - filled);
-        const formatDuration = ms => {
-          const totalMinutes = Math.floor(Math.max(0, ms) / 60_000);
-          const hours = Math.floor(totalMinutes / 60);
-          const minutes = totalMinutes % 60;
-          return hours + 'h ' + minutes + 'm';
-        };
-        const remainingMs = Math.max(0, requiredMs - boundedProgress);
-        const cooldownText = onCooldown
-          ? '<t:' + Math.floor(cooldownEndsAt / 1000) + ':R>'
-          : 'Ready / Not active';
-        const embed = new EmbedBuilder()
-          .setColor(0x3D7A4A)
-          .setTitle('🎖️ VOICE PATROL')
-          .setDescription(
-            '**Progress:** ' + formatDuration(boundedProgress) + ' / 3h (' + percent + '%)\n' +
-            bar + '\n\n' +
-            '**Time remaining:** ' + (onCooldown ? 'Cooldown must finish first' : formatDuration(remainingMs)) + '\n' +
-            '**Reward:** ₱30,000 bCash\n' +
-            '**Next reward:** ' + cooldownText + '\n\n' +
-            '_Stay in a voice channel to earn progress automatically. Solo voice counts; AFK channel does not._'
-          )
-          .setFooter({ text: 'Barracks • Voice Patrol • Automatic rewards' })
-          .setTimestamp();
-        await message.reply({ embeds: [embed] });
-      } catch (error) {
-        logger.error('Voice Patrol progress command failed:', error);
-        await message.reply('❌ I could not load your Voice Patrol progress right now. Please try again.').catch(() => {});
-      }
-      return;
-    }
 
     const infoMatch = trimmedContent.match(/^b!info(?:\s+(<@!?\d+>))?\s*$/i);
     if (infoMatch) {
