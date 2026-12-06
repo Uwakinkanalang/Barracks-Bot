@@ -2,7 +2,7 @@ import { Routes } from 'discord.js';
 import EconomyService from './economyService.js';
 import { logger } from '../utils/logger.js';
 
-const REWARD_AMOUNT = 30_000;
+const REWARD_AMOUNT = 20_000;
 const REQUIRED_VOICE_MS = 4 * 60 * 60 * 1000;
 const SCAN_INTERVAL_MS = 15_000;
 const MAX_CREDIT_PER_SCAN_MS = 30_000;
