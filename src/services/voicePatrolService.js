@@ -146,7 +146,6 @@ export function startVoicePatrol(client) {
 export const voicePatrolSettings = {
   rewardAmount: REWARD_AMOUNT,
   requiredVoiceMs: REQUIRED_VOICE_MS,
-  cooldownMs: REWARD_COOLDOWN_MS,
   afkExcluded: true,
   soloVoiceCounts: true,
 };
