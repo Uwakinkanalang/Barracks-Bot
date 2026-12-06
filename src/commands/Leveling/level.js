@@ -65,7 +65,6 @@ export default {
       `**XP PROGRESS**  ·  **${progress}%**`,
       `\`${progressBar}\``,
       `**${currentXp.toLocaleString('en-US')} / ${xpNeeded.toLocaleString('en-US')} XP**`,
-      `*${remainingXp.toLocaleString('en-US')} XP until the next level*`,
     ].join('\n');
 
     const embed = new EmbedBuilder()
@@ -95,7 +94,7 @@ export default {
         {
           name: '🎁 Next Rank Reward',
           value: nextReward
-            ? `<@&${nextReward.roleId}>  ·  **Level ${nextReward.level}**\n*${nextReward.level - data.level} levels remaining*`
+            ? `<@&${nextReward.roleId}>  ·  **Level ${nextReward.level}**`
             : 'No further rank rewards configured.',
           inline: false,
         },
