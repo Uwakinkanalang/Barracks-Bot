@@ -56,7 +56,21 @@ export default {
     const currentRank = earnedRewards[earnedRewards.length - 1];
     const currentRankText = currentRank ? `<@&${currentRank.roleId}>` : 'Unranked';
     const nextReward = rewards.find((reward) => reward.level > data.level);
-    const xpMultiplier = Number(levelingConfig.xpMultiplier) || 1;
+    // Display the same additive boosts used by the XP award service:
+    // Server Tag +50%, Nitro Booster +50%, both together = x2.0.
+    const tagRoleConfig = await client.db.get(`guild:${interaction.guildId}:tag-role-config`, { enabled: false, roleId: '' });
+    const hasServerTag = Boolean(
+      tagRoleConfig?.enabled &&
+      tagRoleConfig?.roleId &&
+      member?.roles?.cache?.has(String(tagRoleConfig.roleId))
+    );
+    const hasBoosterBoost = Boolean(member?.premiumSince || member?.roles?.cache?.has('1325060414752428136'));
+    const xpMultiplier = 1 + (hasServerTag ? 0.5 : 0) + (hasBoosterBoost ? 0.5 : 0);
+    const xpBoostLines = [];
+    if (hasServerTag) xpBoostLines.push('🏷️ **Server Tag: x1.5** (+50%)');
+    if (hasBoosterBoost) xpBoostLines.push('🚀 **Booster Boost: x1.5** (+50%)');
+    if (!hasServerTag && !hasBoosterBoost) xpBoostLines.push('No active boosts • Base XP: **x1.0**');
+    if (hasServerTag && hasBoosterBoost) xpBoostLines.push('✨ **Combined Boost: x2.0** (+100%)');
     const displayName = targetUser.globalName || targetUser.username;
 
     const description = [
@@ -89,9 +103,8 @@ export default {
         {
           name: '⚡ XP BOOSTS',
           value: [
-            `⚡ **XP Boost: x${xpMultiplier.toLocaleString('en-US')}** (Server Tag +50%)`,
-            'You can earn more XP by boosting the server (+50%).',
-            '🚀 **Booster Boost: x2.0**',
+            `⚡ **Your XP Multiplier: x${xpMultiplier.toFixed(1)}**`,
+            ...xpBoostLines,
           ].join('\n'),
           inline: false,
         },
