@@ -3,8 +3,7 @@ import EconomyService from './economyService.js';
 import { logger } from '../utils/logger.js';
 
 const REWARD_AMOUNT = 30_000;
-const REQUIRED_VOICE_MS = 3 * 60 * 60 * 1000;
-const REWARD_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+const REQUIRED_VOICE_MS = 4 * 60 * 60 * 1000;
 const SCAN_INTERVAL_MS = 15_000;
 const MAX_CREDIT_PER_SCAN_MS = 30_000;
 
@@ -48,15 +47,11 @@ async function applyElapsed(client, guild, userId, state, channelId, now) {
   const elapsed = Math.max(0, Math.min(now - previousTick, MAX_CREDIT_PER_SCAN_MS));
   state.lastTickAt = now;
 
-  const cooldownEndsAt = (Number(state.lastRewardAt) || 0) + REWARD_COOLDOWN_MS;
-  if (now >= cooldownEndsAt) {
-    state.progressMs = Math.max(0, Number(state.progressMs) || 0) + elapsed;
-  }
+  state.progressMs = Math.max(0, Number(state.progressMs) || 0) + elapsed;
 
   if (state.progressMs >= REQUIRED_VOICE_MS) {
     await EconomyService.addMoney(client, guild.id, userId, REWARD_AMOUNT, 'voice_patrol');
-    state.progressMs = 0;
-    state.lastRewardAt = now;
+    state.progressMs -= REQUIRED_VOICE_MS;
     await saveState(client, guild.id, userId, state);
     await announceReward(client, guild, channelId, userId);
     logger.info(`[VOICE_PATROL] Awarded ₱${REWARD_AMOUNT} to ${userId} in guild ${guild.id}`);
@@ -89,7 +84,6 @@ export async function handleVoicePatrolState(oldState, newState, client) {
     const key = getStateKey(guild.id, userId);
     const state = await client.db.get(key, {
       progressMs: 0,
-      lastRewardAt: 0,
       lastTickAt: now,
       activeChannelId: null,
     });
@@ -117,7 +111,6 @@ async function scanActiveVoiceMembers(client) {
           const key = getStateKey(guild.id, member.id);
           const state = await client.db.get(key, {
             progressMs: 0,
-            lastRewardAt: 0,
             lastTickAt: now,
             activeChannelId: channel.id,
           });
@@ -147,7 +140,7 @@ export function startVoicePatrol(client) {
   runScan();
   const timer = setInterval(runScan, SCAN_INTERVAL_MS);
   timer.unref?.();
-  logger.info('[VOICE_PATROL] Automatic Voice Patrol tracking started (3 hours, ₱30,000, 24-hour cooldown; solo voice enabled).');
+  logger.info('[VOICE_PATROL] Automatic Voice Patrol tracking started (4 hours per ₱30,000 reward; solo voice enabled).');
 }
 
 export const voicePatrolSettings = {
