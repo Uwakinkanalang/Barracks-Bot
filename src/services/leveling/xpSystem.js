@@ -31,16 +31,24 @@ export const addXp = wrapServiceBoundary(async function addXp(client, guild, mem
       return null;
     }
 
-    // Use only the highest configured role multiplier held by this member.
+    // Server Tag and Booster each add +50%; having both gives x2.0 total.
+    // Preserve the highest configured role multiplier as an additional server setting.
     const roleMultipliers = Object.entries(config.roleXpMultipliers || {});
     const highestRoleMultiplier = roleMultipliers.reduce((highest, [roleId, multiplier]) => {
       if (!member.roles?.cache?.has(roleId)) return highest;
       const value = Number(multiplier);
       return Number.isFinite(value) && value > highest ? value : highest;
     }, 1);
-    // Server boosters keep their existing double-XP bonus.
+    const tagRoleConfig = await client.db.get(`guild:${guild.id}:tag-role-config`, { enabled: false, roleId: '' });
+    const hasServerTag = Boolean(
+      tagRoleConfig?.enabled &&
+      tagRoleConfig?.roleId &&
+      member.roles?.cache?.has(String(tagRoleConfig.roleId))
+    );
+    const hasBoosterBoost = Boolean(member.premiumSince || member.roles?.cache?.has('1325060414752428136'));
+    const memberBoostMultiplier = 1 + (hasServerTag ? 0.5 : 0) + (hasBoosterBoost ? 0.5 : 0);
     // XP is stored in PostgreSQL BIGINT columns, so keep every award integral.
-    const awardedXp = Math.floor(xpToAdd * highestRoleMultiplier * (member.premiumSince ? 2 : 1));
+    const awardedXp = Math.floor(xpToAdd * highestRoleMultiplier * memberBoostMultiplier);
     const levelData = await getUserLevelData(client, guild.id, member.user.id);
 
     levelData.xp += awardedXp;
