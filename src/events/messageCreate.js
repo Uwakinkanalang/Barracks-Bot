@@ -180,22 +180,30 @@ async function sendVoicePatrolProgress(message, client) {
   const bar = '🟩'.repeat(filled) + '⬛'.repeat(10 - filled);
   const formatDuration = ms => {
     const totalMinutes = Math.floor(Math.max(0, ms) / 60_000);
-    return `${Math.floor(totalMinutes / 60)}h ${totalMinutes % 60}m`;
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+    return hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
   };
+
   const remaining = status.remainingMs === 0 ? 'Reward ready!' : formatDuration(status.remainingMs);
   const embed = new EmbedBuilder()
     .setColor(0x3D7A4A)
-    .setTitle('🎖️ VOICE PATROL')
+    .setTitle('🎖️ DAILY QUEST • VOICE PATROL')
     .setDescription(
-      `**Progress:** ${formatDuration(progress)} / 4h (${percent}%)\\n` +
-      `${bar}\\n\\n` +
-      `**Time remaining:** ${remaining}\\n` +
-      `**Reward:** ₱30,000 bCash\\n` +
-      `**Next reward:** ${status.remainingMs === 0 ? 'Ready to be awarded automatically' : 'Available after 4 hours'}\\n\\n` +
-      `_Stay in a voice channel to earn progress automatically._`
+      'Keep your patrol active and earn **₱30,000 bCash** every **4 hours**.\\n\\n' +
+      `**MISSION PROGRESS**  •  ${percent}%\\n` +
+      `${bar}\\n` +
+      `⏱️ **${formatDuration(progress)} / 4h 00m**`
     )
-    .setFooter({ text: 'Barracks • Voice Patrol • Automatic rewards' })
+    .addFields(
+      { name: '⏳ Time Remaining', value: `**${remaining}**`, inline: true },
+      { name: '💰 Mission Reward', value: '**₱30,000 bCash**', inline: true },
+      { name: '🏅 Rewards Earned Today', value: `**${status.rewardsToday || 0}**`, inline: true },
+    )
+    .setThumbnail(message.author.displayAvatarURL({ size: 256 }))
+    .setFooter({ text: 'BARRACKS • DAILY QUEST • Resets at 12:00 AM PHT' })
     .setTimestamp();
+
   await message.reply({ embeds: [embed] });
 }
 
