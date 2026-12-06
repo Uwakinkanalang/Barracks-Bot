@@ -33,6 +33,7 @@ function resetProgressForNewDay(state, now) {
   const today = getPhilippineDateKey(now);
   if (state.patrolDateKey !== today) {
     state.progressMs = 0;
+    state.rewardsToday = 0;
     state.patrolDateKey = today;
     state.lastTickAt = now;
   }
@@ -72,6 +73,7 @@ async function applyElapsed(client, guild, userId, state, channelId, now) {
   if (state.progressMs >= REQUIRED_VOICE_MS) {
     await EconomyService.addMoney(client, guild.id, userId, REWARD_AMOUNT, 'voice_patrol');
     state.progressMs -= REQUIRED_VOICE_MS;
+    state.rewardsToday = (Number(state.rewardsToday) || 0) + 1;
     await saveState(client, guild.id, userId, state);
     await announceReward(client, guild, channelId, userId);
     logger.info(`[VOICE_PATROL] Awarded ₱${REWARD_AMOUNT} to ${userId} in guild ${guild.id}`);
@@ -104,6 +106,7 @@ export async function handleVoicePatrolState(oldState, newState, client) {
     const key = getStateKey(guild.id, userId);
     const state = await client.db.get(key, {
       progressMs: 0,
+      rewardsToday: 0,
       patrolDateKey: getPhilippineDateKey(now),
       lastTickAt: now,
       activeChannelId: null,
@@ -133,6 +136,7 @@ async function scanActiveVoiceMembers(client) {
           const key = getStateKey(guild.id, member.id);
           const state = await client.db.get(key, {
             progressMs: 0,
+            rewardsToday: 0,
             patrolDateKey: getPhilippineDateKey(now),
             lastTickAt: now,
             activeChannelId: channel.id,
@@ -151,6 +155,29 @@ async function scanActiveVoiceMembers(client) {
       }
     }
   }
+}
+
+export async function getVoicePatrolStatus(client, guildId, userId) {
+  const now = Date.now();
+  const state = await client.db.get(getStateKey(guildId, userId), {
+    progressMs: 0,
+    rewardsToday: 0,
+    patrolDateKey: getPhilippineDateKey(now),
+    lastTickAt: now,
+    activeChannelId: null,
+  });
+  resetProgressForNewDay(state, now);
+  await saveState(client, guildId, userId, state);
+
+  const progressMs = Math.max(0, Number(state.progressMs) || 0);
+  const remainingMs = Math.max(0, REQUIRED_VOICE_MS - progressMs);
+  return {
+    progressMs,
+    requiredVoiceMs: REQUIRED_VOICE_MS,
+    remainingMs,
+    rewardsToday: Math.max(0, Number(state.rewardsToday) || 0),
+    isInEligibleVoice: Boolean(state.activeChannelId),
+  };
 }
 
 export function startVoicePatrol(client) {
