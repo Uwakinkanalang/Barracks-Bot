@@ -18,6 +18,26 @@ function isEligibleChannel(guild, channel) {
   return Boolean(channel?.isVoiceBased?.() && channel.id !== guild.afkChannelId);
 }
 
+function getPhilippineDateKey(timestamp) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Manila',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(timestamp);
+  const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+function resetProgressForNewDay(state, now) {
+  const today = getPhilippineDateKey(now);
+  if (state.patrolDateKey !== today) {
+    state.progressMs = 0;
+    state.patrolDateKey = today;
+    state.lastTickAt = now;
+  }
+}
+
 async function saveState(client, guildId, userId, state) {
   await client.db.set(getStateKey(guildId, userId), state);
 }
@@ -84,9 +104,11 @@ export async function handleVoicePatrolState(oldState, newState, client) {
     const key = getStateKey(guild.id, userId);
     const state = await client.db.get(key, {
       progressMs: 0,
+      patrolDateKey: getPhilippineDateKey(now),
       lastTickAt: now,
       activeChannelId: null,
     });
+    resetProgressForNewDay(state, now);
 
     if (oldState.channelId && state.activeChannelId === oldState.channelId && oldState.channelId !== guild.afkChannelId) {
       await applyElapsed(client, guild, userId, state, oldState.channelId, now);
@@ -111,9 +133,11 @@ async function scanActiveVoiceMembers(client) {
           const key = getStateKey(guild.id, member.id);
           const state = await client.db.get(key, {
             progressMs: 0,
+            patrolDateKey: getPhilippineDateKey(now),
             lastTickAt: now,
             activeChannelId: channel.id,
           });
+          resetProgressForNewDay(state, now);
 
           if (state.activeChannelId !== channel.id) {
             state.activeChannelId = channel.id;
@@ -140,7 +164,7 @@ export function startVoicePatrol(client) {
   runScan();
   const timer = setInterval(runScan, SCAN_INTERVAL_MS);
   timer.unref?.();
-  logger.info('[VOICE_PATROL] Automatic Voice Patrol tracking started (4 hours per ₱30,000 reward; solo voice enabled).');
+  logger.info('[VOICE_PATROL] Automatic Voice Patrol tracking started (4 hours per ₱30,000 reward; resets daily at 12:00 AM Asia/Manila; solo voice enabled).');
 }
 
 export const voicePatrolSettings = {
