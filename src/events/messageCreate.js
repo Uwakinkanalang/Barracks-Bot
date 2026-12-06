@@ -190,9 +190,9 @@ async function sendVoicePatrolProgress(message, client) {
     .setColor(0x3D7A4A)
     .setTitle('🎖️ DAILY QUEST • VOICE PATROL')
     .setDescription(
-      'Keep your patrol active and earn **₱30,000 bCash** every **4 hours**.\\n\\n' +
-      `**MISSION PROGRESS**  •  ${percent}%\\n` +
-      `${bar}\\n` +
+      'Keep your patrol active and earn **₱30,000 bCash** every **4 hours**.\n\n' +
+      `**MISSION PROGRESS**  •  ${percent}%\n` +
+      `${bar}\n` +
       `⏱️ **${formatDuration(progress)} / 4h 00m**`
     )
     .addFields(
