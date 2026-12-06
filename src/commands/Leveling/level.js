@@ -101,10 +101,14 @@ export default {
           inline: true,
         },
         {
-          name: '⚡ XP BOOSTS',
+          name: '⚡ XP BOOST',
           value: [
-            `⚡ **Your XP Multiplier: x${xpMultiplier.toFixed(1)}**`,
-            ...xpBoostLines,
+            `**Multiplier: x${xpMultiplier.toFixed(1)}**`,
+            ...xpBoostLines.filter((line) => !line.includes('Combined Boost')).map((line) =>
+              line.replace('🏷️ **Server Tag: x1.5** (+50%)', '🏷️ Server Tag (+50%)')
+                .replace('🚀 **Booster Boost: x1.5** (+50%)', '🚀 Booster (+50%)')
+                .replace('No active boosts • Base XP: **x1.0**', 'No active boosts')
+            ),
           ].join('\n'),
           inline: false,
         },
