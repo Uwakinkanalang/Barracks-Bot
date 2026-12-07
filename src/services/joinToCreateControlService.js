@@ -236,16 +236,29 @@ export async function postTemporaryVoiceControlPanel(client, channel) {
 }
 
 export async function showMemberControlPanel(interaction) {
-  if (!interaction.channel?.isTextBased?.()) {
-    await interaction.reply({ content: 'Run `/jointocreate config` in a text channel where the public control panel should be posted.', ephemeral: true });
+  const targetChannel = interaction.options.getChannel('channel');
+  if (!targetChannel || ![ChannelType.GuildText, ChannelType.GuildAnnouncement].includes(targetChannel.type)) {
+    await interaction.reply({ content: 'Please select a server text channel for the shared control panel.', ephemeral: true });
     return;
   }
-  // One public panel is shared by members; each interaction resolves the
-  // member's current temporary voice channel independently.
-  await interaction.reply({
-    ...panelPayload(null, null, true),
-    flags: MessageFlags.IsComponentsV2
-  });
+
+  try {
+    await targetChannel.send({
+      ...panelPayload(null, null, true),
+      allowedMentions: { parse: [] }
+    });
+    await interaction.reply({
+      content: `✅ Join-to-Create shared control panel posted in <#${targetChannel.id}>.`,
+      ephemeral: true,
+      allowedMentions: { parse: [] }
+    });
+  } catch (error) {
+    await interaction.reply({
+      content: `I couldn't post the control panel in <#${targetChannel.id}>. Please check that I have **View Channel** and **Send Messages** permissions there.`,
+      ephemeral: true,
+      allowedMentions: { parse: [] }
+    });
+  }
 }
 
 export async function handleVoiceControlSelect(interaction) {

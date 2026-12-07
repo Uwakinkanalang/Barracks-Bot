@@ -73,7 +73,14 @@ export default {
         .addSubcommand((subcommand) =>
             subcommand
                 .setName("config")
-                .setDescription("Post a public shared control panel in this text channel.")
+                .setDescription("Post the public shared control panel in a selected text channel.")
+                .addChannelOption((option) =>
+                    option
+                        .setName("channel")
+                        .setDescription("Text channel where the shared control panel will be posted.")
+                        .setRequired(true)
+                        .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)
+                )
         ),
     category: "utility",
 
