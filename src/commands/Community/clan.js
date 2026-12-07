@@ -1,7 +1,6 @@
 import { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, PermissionFlagsBits, MessageFlags } from 'discord.js';
 import { getNicknamePrefix } from '../Economy/nickname.js';
 import { getEconomyData, setEconomyData } from '../../utils/economy.js';
-import { postClanVoicePanel } from '../../services/clanVoiceControlService.js';
 
 export default {
   data: new SlashCommandBuilder()
@@ -11,15 +10,6 @@ export default {
       subcommand
         .setName('panel')
         .setDescription('Post the Create and Join Clan panel in the configured clan channel')
-    )
-    .addSubcommandGroup(group => group
-      .setName('voice')
-      .setDescription('Manage clan voice channel controls')
-      .addSubcommand(subcommand => subcommand
-        .setName('config')
-        .setDescription('Post the Clan Voice Control Panel')
-        .addChannelOption(option => option.setName('channel').setDescription('Text channel where the panel will be posted').addChannelTypes(ChannelType.GuildText).setRequired(true))
-      )
     )
     .addSubcommand(subcommand =>
       subcommand
@@ -113,10 +103,7 @@ export default {
       return interaction.reply({ content: 'This command can only be used in a server.', ephemeral: true });
     }
 
-    const subcommandGroup = interaction.options.getSubcommandGroup(false);
     const subcommand = interaction.options.getSubcommand();
-
-    if (subcommandGroup === 'voice' && subcommand === 'config') return postClanVoicePanel(interaction);
 
     if (subcommand === 'panel') {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
