@@ -1720,7 +1720,7 @@ export default {
               handler: 'general'
             }, interactionTraceContext));
           }
-        } else if (interaction.isMentionableSelectMenu()) {
+        } else if (interaction.isMentionableSelectMenu() || interaction.isUserSelectMenu()) {
           if (interaction.customId.startsWith('jtcctl:target:')) {
             const { handleVoiceControlTargetSelect } = await import('../services/joinToCreateControlService.js');
             await handleVoiceControlTargetSelect(interaction);
