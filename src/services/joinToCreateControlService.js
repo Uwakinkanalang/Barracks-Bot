@@ -55,7 +55,7 @@ function panelPayload(channel, notice = null) {
           new TextDisplayBuilder().setContent('## **Barracks Temporary Channel Controls**\nControl your channel using the menus below\n\n• Use the dropdowns to manage settings and permissions')
         )
         .setThumbnailAccessory(
-          new ThumbnailBuilder().setURL('https://cdn.discordapp.com/attachments/1572883657440366673/1579541600407781486/Chibi_Barracks_Soldier_Emblem_1.png?ex=6b183640&is=6b16e4c0&hm=bac7e04111565d984ce90e22cf56853ea84b0151510845e45d458cb13a28b59d')
+          new ThumbnailBuilder().setURL('https://cdn.discordapp.com/attachments/1572883657440366673/1579547980296487063/Chibi_BARRACKS_Soldier_Salute_1.png?ex=6b183c31&is=6b16eab1&hm=fe13afb7f6d21455b5942a36a1a4a755e4277fec125f79761bf0f9ad68ecae22')
         )
     )
     .addSeparatorComponents(
