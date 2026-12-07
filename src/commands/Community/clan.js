@@ -156,14 +156,6 @@ export default {
       const panelEmbed = new EmbedBuilder()
         .setColor(0xD4A017)
         .setTitle('👑 BARRACKS • CLAN LEADERSHIP')
-        .setDescription('Manage your clan members, requests, details, and leadership.')
-        .addFields(
-          { name: '👥 Members', value: 'View your clan members.', inline: true },
-          { name: '📨 Requests', value: 'Approve or decline applicants.', inline: true },
-          { name: '⚙️ Clan Details', value: 'View clan information.', inline: true },
-          { name: '👑 Leadership', value: 'Choose the next Clan Leader.', inline: true },
-          { name: '➖ Member Management', value: 'Remove a clan member.', inline: true },
-        )
         .setFooter({ text: 'Barracks Clan' });
       const row = new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId('clan:leader:members').setLabel('Members').setEmoji('👥').setStyle(ButtonStyle.Primary),
