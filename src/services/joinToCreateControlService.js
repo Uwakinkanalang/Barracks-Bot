@@ -2,7 +2,7 @@ import {
   ActionRowBuilder, EmbedBuilder, StringSelectMenuBuilder, MentionableSelectMenuBuilder, UserSelectMenuBuilder, ModalBuilder,
   TextInputBuilder, TextInputStyle, PermissionFlagsBits, Routes, ChannelType,
   ButtonBuilder, ButtonStyle, ContainerBuilder, TextDisplayBuilder, SeparatorBuilder,
-  SeparatorSpacingSize, MessageFlags
+  SeparatorSpacingSize, MessageFlags, SectionBuilder, ThumbnailBuilder
 } from 'discord.js';
 
 const PREFIX = 'jtcctl';
@@ -49,21 +49,27 @@ function panelPayload(channel, notice = null) {
 
   const container = new ContainerBuilder()
     .setAccentColor(0x3A7D44)
-    .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent('## 🪖 Barracks Temporary Channel Controls\nControl your channel using the sections below.')
+    .addSectionComponents(
+      new SectionBuilder()
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent('## **Barracks Temporary Channel Controls**\\nControl your channel using the menus below\\n\\n• Use the dropdowns to manage settings and permissions')
+        )
+        .setThumbnailAccessory(
+          new ThumbnailBuilder().setURL('https://cdn.discordapp.com/attachments/1572883657440366673/1579541600407781486/Chibi_Barracks_Soldier_Emblem_1.png?ex=6b183640&is=6b16e4c0&hm=bac7e04111565d984ce90e22cf56853ea84b0151510845e45d458cb13a28b59d')
+        )
     )
     .addSeparatorComponents(
       new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large)
     )
     .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent('### ⚙️ Channel Settings\nManage your channel name, user limit, status, game, bitrate, region, and other settings.')
+      new TextDisplayBuilder().setContent('### ⚙️ Channel Settings')
     )
     .addActionRowComponents(new ActionRowBuilder().addComponents(settings))
     .addSeparatorComponents(
       new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large)
     )
     .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent('### 🔐 Channel Permissions\nManage who can view and join your temporary voice channel.')
+      new TextDisplayBuilder().setContent('### 🔐 Channel Permissions')
     )
     .addActionRowComponents(new ActionRowBuilder().addComponents(permissions))
     .addSeparatorComponents(
