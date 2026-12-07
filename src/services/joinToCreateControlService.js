@@ -6,6 +6,16 @@ import {
 
 const PREFIX = 'jtcctl';
 
+const VOICE_STATUS_ALLOWED_ROLE_IDS = new Set([
+  '1325060414752428136', // Server Booster
+  '1353727024392472240', // VIP
+  '1467462740024098983' // 🔫 Major
+]);
+
+function canSetVoiceStatus(member) {
+  return member?.roles?.cache?.some(role => VOICE_STATUS_ALLOWED_ROLE_IDS.has(role.id)) ?? false;
+}
+
 function panelPayload(channel) {
   const embed = new EmbedBuilder()
     .setColor(0x3A7D44)
@@ -164,6 +174,10 @@ export async function handleVoiceControlSelect(interaction) {
     return;
   }
   const { channel } = result;
+  if (action === 'status' && !canSetVoiceStatus(interaction.member)) {
+    await interaction.reply({ content: '🔒 Set Channel Status is available only to **Server Boosters**, **VIP**, or **🔫 Major**.', ephemeral: true });
+    return;
+  }
   if (['lock', 'unlock', 'ghost', 'unghost'].includes(action)) {
     const everyone = interaction.guild.id;
     if (action === 'lock') await channel.permissionOverwrites.edit(everyone, { Connect: false }, { reason: 'Temporary channel owner locked channel' });
@@ -221,6 +235,10 @@ export async function handleVoiceControlModal(interaction) {
     return;
   }
   const { channel, config, info } = result;
+  if (action === 'status' && !canSetVoiceStatus(interaction.member)) {
+    await interaction.reply({ content: '🔒 Set Channel Status is available only to **Server Boosters**, **VIP**, or **🔫 Major**.', ephemeral: true });
+    return;
+  }
   if (action === 'lfm') {
     const game = interaction.fields.getTextInputValue('game').trim();
     const partySize = Number(interaction.fields.getTextInputValue('players').trim());
