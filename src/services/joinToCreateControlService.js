@@ -1,5 +1,5 @@
 import {
-  ActionRowBuilder, EmbedBuilder, StringSelectMenuBuilder, ModalBuilder,
+  ActionRowBuilder, EmbedBuilder, StringSelectMenuBuilder, UserSelectMenuBuilder, RoleSelectMenuBuilder, ModalBuilder,
   TextInputBuilder, TextInputStyle, PermissionFlagsBits, Routes, ChannelType,
   ButtonBuilder, ButtonStyle
 } from 'discord.js';
@@ -319,6 +319,28 @@ export async function handleVoiceControlSelect(interaction) {
     });
     return;
   }
+  if (action === 'permit') {
+    await interaction.update(panelPayload(channel));
+    const userSelect = new UserSelectMenuBuilder()
+      .setCustomId(`${PREFIX}:target:permit:user:${channelId}`)
+      .setPlaceholder('Choose a server member')
+      .setMinValues(1)
+      .setMaxValues(1);
+    const roleSelect = new RoleSelectMenuBuilder()
+      .setCustomId(`${PREFIX}:target:permit:role:${channelId}`)
+      .setPlaceholder('Or choose a server role')
+      .setMinValues(1)
+      .setMaxValues(1);
+    await interaction.followUp({
+      content: '✅ **Permit access**\nChoose either a member or a role below. They will be allowed to view and join this temporary voice channel.',
+      components: [
+        new ActionRowBuilder().addComponents(userSelect),
+        new ActionRowBuilder().addComponents(roleSelect)
+      ],
+      ephemeral: true
+    });
+    return;
+  }
   if (action === 'game') {
     const gamePrefix = channel.name.match(/^🎮\\s*[^|•]+\\s*[|•]\\s*/u);
     if (gamePrefix) {
@@ -333,6 +355,39 @@ export async function handleVoiceControlSelect(interaction) {
     return;
   }
   await reply({ content: 'Unknown voice-channel control.', ephemeral: true });
+}
+
+export async function handleVoiceControlTargetSelect(interaction) {
+  const [, , action, targetType, channelId] = interaction.customId.split(':');
+  if (action !== 'permit' || !['user', 'role'].includes(targetType)) return;
+  const result = await getOwnedChannel(interaction, channelId);
+  if (result.error) {
+    await interaction.update({ content: result.error, components: [] });
+    return;
+  }
+  const { channel } = result;
+  const targetId = interaction.values?.[0];
+  if (!targetId) {
+    await interaction.update({ content: 'No target was selected. Please reopen the channel controls and try again.', components: [] });
+    return;
+  }
+  if (targetType === 'user') {
+    const member = await interaction.guild.members.fetch(targetId).catch(() => null);
+    if (!member || member.user.bot) {
+      await interaction.update({ content: 'I could not find that human server member. Please try again.', components: [] });
+      return;
+    }
+    await channel.permissionOverwrites.edit(member.id, { ViewChannel: true, Connect: true }, { reason: 'Temporary channel owner permitted a member' });
+    await interaction.update({ content: `✅ <@${member.id}> is now permitted to view and join **${channel.name}**.`, components: [], allowedMentions: { parse: [] } });
+    return;
+  }
+  const role = await interaction.guild.roles.fetch(targetId).catch(() => null);
+  if (!role || role.id === interaction.guild.id || role.managed) {
+    await interaction.update({ content: 'That role cannot be permitted for this channel. Choose a regular server role.', components: [] });
+    return;
+  }
+  await channel.permissionOverwrites.edit(role.id, { ViewChannel: true, Connect: true }, { reason: 'Temporary channel owner permitted a role' });
+  await interaction.update({ content: `✅ The **${role.name}** role is now permitted to view and join **${channel.name}**.`, components: [], allowedMentions: { parse: [] } });
 }
 
 export async function handleVoiceControlModal(interaction) {
