@@ -103,7 +103,7 @@ function buildLfmEmbed(record) {
     .setColor(0x5865F2)
     .setTitle(`🎮 Looking for: ${record.game}`)
     .setDescription(`<@${record.hostId}> is looking for ${record.partySize - 1} player${record.partySize - 1 === 1 ? '' : 's'}!`)
-    .addFields({ name: `Party (${record.members.length}/${record.partySize}) — ${spotsLeft} places left`, value: roster.join('\\n') })
+    .addFields({ name: `Party (${record.members.length}/${record.partySize}) — ${spotsLeft} places left`, value: roster.join('\n') })
     .setFooter({ text: spotsLeft === 0 ? 'Party full • Barracks-Bot' : `Expires <t:${Math.floor(record.expiresAt / 1000)}:R> • Join to enter the host's voice channel` })
     .setTimestamp(new Date(record.createdAt));
 }
