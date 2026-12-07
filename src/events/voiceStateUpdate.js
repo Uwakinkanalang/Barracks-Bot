@@ -13,6 +13,7 @@ import { addXp } from '../services/leveling/xpSystem.js';
 import { getLevelingConfig } from '../services/leveling/leveling.js';
 import { getAFKKey } from '../utils/database.js';
 import { handleVoicePatrolState } from '../services/voicePatrolService.js';
+import { postTemporaryVoiceControlPanel } from '../services/joinToCreateControlService.js';
 
 function getManilaDayInfo(timestamp = Date.now()) {
     const parts = new Intl.DateTimeFormat('en-CA', {
@@ -437,12 +438,19 @@ userLimit: userLimit === 0 ? undefined : userLimit,
                         },
                         {
                             id: guild.id,
-                            allow: ['Connect', 'Speak']
+                            allow: ['Connect', 'Speak', 'ViewChannel', 'ReadMessageHistory']
+                        },
+                        {
+                            id: client.user.id,
+                            allow: ['ViewChannel', 'SendMessages', 'ReadMessageHistory', 'Connect']
                         }
                     ]
                 });
 
                 await registerTemporaryChannel(client, guild.id, tempChannel.id, member.id, triggerChannel.id);
+                await postTemporaryVoiceControlPanel(client, tempChannel).catch(error => {
+                    logger.warn(`Could not post Join-to-Create control panel in ${tempChannel.id}: ${error.message}`);
+                });
 
                 if (member.voice?.channel?.id === triggerChannel.id) {
                     await member.voice.setChannel(tempChannel);

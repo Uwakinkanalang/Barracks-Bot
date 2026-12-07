@@ -4,6 +4,7 @@ import { successEmbed, warningEmbed } from '../../utils/embeds.js';
 import { logger } from '../../utils/logger.js';
 import { TitanBotError, ErrorTypes, replyUserError } from '../../utils/errorHandler.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
+import { showMemberControlPanel } from '../../services/joinToCreateControlService.js';
 import {
     initializeJoinToCreate,
     getChannelConfiguration,
@@ -18,7 +19,6 @@ export default {
     data: new SlashCommandBuilder()
         .setName("jointocreate")
         .setDescription("Manage Join to Create voice channels system.")
-        .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
         .setDMPermission(false)
         .addSubcommand((subcommand) =>
             subcommand
@@ -69,12 +69,22 @@ export default {
                         .setRequired(true)
                         .addChannelTypes(ChannelType.GuildVoice)
                 )
+        )
+        .addSubcommand((subcommand) =>
+            subcommand
+                .setName("config")
+                .setDescription("Open controls for your temporary voice channel.")
         ),
     category: "utility",
 
     async execute(interaction, config, client) {
         try {
             
+            const subcommand = interaction.options.getSubcommand();
+            if (subcommand === "config") {
+                await showMemberControlPanel(interaction);
+                return;
+            }
             if (!hasManageGuildPermission(interaction.member)) {
                 throw new TitanBotError(
                     'User lacks ManageGuild permission',
@@ -82,8 +92,6 @@ export default {
                     'You need **Manage Server** permission to use this command.'
                 );
             }
-
-            const subcommand = interaction.options.getSubcommand();
             await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral });
 
             let responseEmbed;

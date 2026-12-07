@@ -1721,6 +1721,11 @@ export default {
             }, interactionTraceContext));
           }
         } else if (interaction.isStringSelectMenu()) {
+          if (interaction.customId.startsWith('jtcctl:select:')) {
+            const { handleVoiceControlSelect } = await import('../services/joinToCreateControlService.js');
+            await handleVoiceControlSelect(interaction);
+            return;
+          }
           if (interaction.customId.startsWith('bcal:event:')) {
             const [, , guildId] = interaction.customId.split(':');
             if (!interaction.guild || interaction.guildId !== guildId) {
@@ -1834,6 +1839,11 @@ export default {
             }, interactionTraceContext));
           }
         } else if (interaction.isModalSubmit()) {
+          if (interaction.customId.startsWith('jtcctl:modal:')) {
+            const { handleVoiceControlModal } = await import('../services/joinToCreateControlService.js');
+            await handleVoiceControlModal(interaction);
+            return;
+          }
           if (interaction.customId === 'barracksLotto:purchase') {
             const { handleLottoPurchaseModal } = await import('../services/barracksLottoService.js');
             await handleLottoPurchaseModal(interaction, client);
