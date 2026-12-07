@@ -62,22 +62,17 @@ function panelPayload(channel, notice = null) {
       new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large)
     )
     .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent('### ⚙️ Channel Settings')
+      new TextDisplayBuilder().setContent('### Channel Settings')
     )
     .addActionRowComponents(new ActionRowBuilder().addComponents(settings))
     .addSeparatorComponents(
       new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large)
     )
     .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent('### 🔐 Channel Permissions')
+      new TextDisplayBuilder().setContent('### Channel Permissions')
     )
     .addActionRowComponents(new ActionRowBuilder().addComponents(permissions))
-    .addSeparatorComponents(
-      new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small)
-    )
-    .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent('*Barracks Join-to-Create • Your channel, your rules*')
-    );
+;
 
   if (notice) {
     container.addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small));
