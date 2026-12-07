@@ -2,7 +2,7 @@ import {
   ActionRowBuilder, StringSelectMenuBuilder, MentionableSelectMenuBuilder,
   ModalBuilder, TextInputBuilder, TextInputStyle, ButtonBuilder, ButtonStyle,
   ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize,
-  MessageFlags, PermissionFlagsBits, Routes
+  MessageFlags
 } from 'discord.js';
 
 const P = 'clanvoice';
