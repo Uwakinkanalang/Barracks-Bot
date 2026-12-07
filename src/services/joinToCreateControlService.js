@@ -292,6 +292,15 @@ export async function handleVoiceControlSelect(interaction) {
     });
     return;
   }
+  if (action === 'game') {
+    const gamePrefix = channel.name.match(/^🎮\\s*[^|•]+\\s*[|•]\\s*/u);
+    if (gamePrefix) {
+      const cleanName = channel.name.slice(gamePrefix[0].length).trim();
+      await channel.setName(cleanName || 'Voice Channel', 'Temporary channel game display removed');
+      await interaction.reply({ content: '🎮 Set Game has been removed from your channel name.', ephemeral: true });
+      return;
+    }
+  }
   if (['name', 'limit', 'status', 'game', 'bitrate', 'region', 'permit', 'reject', 'invite', 'transfer'].includes(action)) {
     await interaction.showModal(makeModal(channelId, action));
     return;
