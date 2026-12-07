@@ -79,7 +79,8 @@ export async function handleClanVoiceSelect(interaction) {
     if (selected === 'lfm') {
       const enabled = !clan.lfmEnabled;
       clan.lfmEnabled = enabled;
-      const clanList = await interaction.client.db.get(`guild:${interaction.guildId}:clans`, []);\n      await interaction.client.db.set(`guild:${interaction.guildId}:clans`, (Array.isArray(clanList) ? clanList : []).map(c => c.id === clan.id ? clan : c));
+      const clanList = await interaction.client.db.get(`guild:${interaction.guildId}:clans`, []);
+      await interaction.client.db.set(`guild:${interaction.guildId}:clans`, (Array.isArray(clanList) ? clanList : []).map(c => c.id === clan.id ? clan : c));
       await interaction.client.rest.patch(`/channels/${channel.id}/voice-status`, { body: { status: enabled ? '🔎 Looking for Members' : '' } }).catch(() => {});
       return reply(interaction, `🔎 LFM is now **${enabled ? 'ON' : 'OFF'}** for ${clan.name}.`);
     }
