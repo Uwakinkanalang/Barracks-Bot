@@ -1,5 +1,5 @@
 import {
-  ActionRowBuilder, EmbedBuilder, StringSelectMenuBuilder, MentionableSelectMenuBuilder, ModalBuilder,
+  ActionRowBuilder, EmbedBuilder, StringSelectMenuBuilder, MentionableSelectMenuBuilder, UserSelectMenuBuilder, ModalBuilder,
   TextInputBuilder, TextInputStyle, PermissionFlagsBits, Routes, ChannelType,
   ButtonBuilder, ButtonStyle
 } from 'discord.js';
@@ -333,6 +333,25 @@ export async function handleVoiceControlSelect(interaction) {
     });
     return;
   }
+  if (['invite', 'reject', 'transfer'].includes(action)) {
+    await interaction.update(panelPayload(channel));
+    const memberSelect = new UserSelectMenuBuilder()
+      .setCustomId(`${PREFIX}:target:${action}:${channelId}`)
+      .setPlaceholder('Choose a Server Member')
+      .setMinValues(1)
+      .setMaxValues(1);
+    const labels = {
+      invite: 'Choose a server member to invite to this temporary voice channel.',
+      reject: 'Choose a server member to block from joining this temporary voice channel.',
+      transfer: 'Choose a Server Member to become the new channel owner.'
+    };
+    await interaction.followUp({
+      content: labels[action],
+      components: [new ActionRowBuilder().addComponents(memberSelect)],
+      ephemeral: true
+    });
+    return;
+  }
   if (action === 'game') {
     const gamePrefix = channel.name.match(/^🎮\\s*[^|•]+\\s*[|•]\\s*/u);
     if (gamePrefix) {
@@ -351,35 +370,77 @@ export async function handleVoiceControlSelect(interaction) {
 
 export async function handleVoiceControlTargetSelect(interaction) {
   const [, , action, channelId] = interaction.customId.split(':');
-  if (action !== 'permit') return;
+  if (!['permit', 'invite', 'reject', 'transfer'].includes(action)) return;
   const result = await getOwnedChannel(interaction, channelId);
   if (result.error) {
     await interaction.update({ content: result.error, components: [] });
     return;
   }
-  const { channel } = result;
+  const { channel, config, info } = result;
   const targetId = interaction.values?.[0];
   if (!targetId) {
-    await interaction.update({ content: 'No target was selected. Please reopen the channel controls and try again.', components: [] });
+    await interaction.update({ content: 'No member was selected. Please reopen the channel controls and try again.', components: [] });
     return;
   }
-  const role = await interaction.guild.roles.fetch(targetId).catch(() => null);
-  if (role) {
-    if (role.id === interaction.guild.id || role.managed) {
-      await interaction.update({ content: 'That role cannot be permitted for this channel. Choose a regular server role or member.', components: [] });
+
+  if (action === 'permit') {
+    const role = await interaction.guild.roles.fetch(targetId).catch(() => null);
+    if (role) {
+      if (role.id === interaction.guild.id || role.managed) {
+        await interaction.update({ content: 'That role cannot be permitted for this channel. Choose a regular server role or member.', components: [] });
+        return;
+      }
+      await channel.permissionOverwrites.edit(role.id, { ViewChannel: true, Connect: true }, { reason: 'Temporary channel owner permitted a role' });
+      await interaction.update({ content: `✅ The **${role.name}** role is now permitted to view and join **${channel.name}**.`, components: [], allowedMentions: { parse: [] } });
       return;
     }
-    await channel.permissionOverwrites.edit(role.id, { ViewChannel: true, Connect: true }, { reason: 'Temporary channel owner permitted a role' });
-    await interaction.update({ content: `✅ The **${role.name}** role is now permitted to view and join **${channel.name}**.`, components: [], allowedMentions: { parse: [] } });
-    return;
   }
+
   const member = await interaction.guild.members.fetch(targetId).catch(() => null);
   if (!member || member.user.bot) {
-    await interaction.update({ content: 'I could not find that human server member. Please choose a valid member or role.', components: [] });
+    await interaction.update({ content: 'I could not find that human server member. Please choose a valid member.', components: [] });
     return;
   }
-  await channel.permissionOverwrites.edit(member.id, { ViewChannel: true, Connect: true }, { reason: 'Temporary channel owner permitted a member' });
-  await interaction.update({ content: `✅ <@${member.id}> is now permitted to view and join **${channel.name}**.`, components: [], allowedMentions: { parse: [] } });
+
+  if (action === 'permit') {
+    await channel.permissionOverwrites.edit(member.id, { ViewChannel: true, Connect: true }, { reason: 'Temporary channel owner permitted a member' });
+    await interaction.update({ content: `✅ <@${member.id}> is now permitted to view and join **${channel.name}**.`, components: [], allowedMentions: { parse: [] } });
+    return;
+  }
+  if (action === 'invite') {
+    await channel.permissionOverwrites.edit(member.id, { ViewChannel: true, Connect: true }, { reason: 'Temporary channel owner invited a member' });
+    const inviteUrl = `https://discord.com/channels/${interaction.guildId}/${channel.id}`;
+    const dmSent = await member.send({
+      content: `You have been invited to join **${channel.name}** in **${interaction.guild.name}**.\\nJoin here: ${inviteUrl}`
+    }).then(() => true).catch(() => false);
+    await interaction.update({
+      content: dmSent
+        ? `✉️ <@${member.id}> was given access and sent an invitation.`
+        : `✉️ <@${member.id}> was given access, but I couldn't send them a DM.`,
+      components: [], allowedMentions: { parse: [] }
+    });
+    return;
+  }
+  if (action === 'reject') {
+    await channel.permissionOverwrites.edit(member.id, { Connect: false }, { reason: 'Temporary channel owner rejected a member' });
+    await interaction.update({ content: `⛔ <@${member.id}> is blocked from joining **${channel.name}**.`, components: [], allowedMentions: { parse: [] } });
+    return;
+  }
+  if (action === 'transfer') {
+    if (info.ownerId !== interaction.user.id) {
+      await interaction.update({ content: 'Only the current channel owner can transfer ownership.', components: [] });
+      return;
+    }
+    if (member.id === interaction.user.id) {
+      await interaction.update({ content: 'You are already the channel owner.', components: [] });
+      return;
+    }
+    config.temporaryChannels[channel.id].ownerId = member.id;
+    await interaction.client.db.set(`guild:${interaction.guildId}:jointocreate`, config);
+    await channel.permissionOverwrites.edit(interaction.user.id, { Connect: true, Speak: true, MoveMembers: false });
+    await channel.permissionOverwrites.edit(member.id, { ViewChannel: true, Connect: true, Speak: true, MoveMembers: true });
+    await interaction.update({ content: `👑 Ownership transferred to <@${member.id}>.`, components: [], allowedMentions: { parse: [] } });
+  }
 }
 
 export async function handleVoiceControlModal(interaction) {
