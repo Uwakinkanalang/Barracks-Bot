@@ -327,7 +327,7 @@ export async function handleVoiceControlSelect(interaction) {
       .setMinValues(1)
       .setMaxValues(1);
     await interaction.followUp({
-      content: '✅ **Permit access**\\nChoose a server member or role to allow them to view and join this temporary voice channel.',
+      content: '✅ **Permit access**\nChoose a server member or role to allow them to view and join this temporary voice channel.',
       components: [new ActionRowBuilder().addComponents(targetSelect)],
       ephemeral: true
     });
