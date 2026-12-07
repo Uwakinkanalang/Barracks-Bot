@@ -1,4 +1,4 @@
-import { SlashCommandBuilder, ChannelType } from 'discord.js';
+import { SlashCommandBuilder, ChannelType, PermissionFlagsBits, MessageFlags } from 'discord.js';
 import { postClanVoicePanel } from '../../services/clanVoiceControlService.js';
 
 export default {
@@ -19,6 +19,9 @@ export default {
   async execute(interaction) {
     if (!interaction.inGuild()) {
       return interaction.reply({ content: 'This command can only be used in a server.', ephemeral: true });
+    }
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+      return interaction.reply({ content: 'You need **Manage Server** permission to post the public Clan Voice Control Panel.', flags: MessageFlags.Ephemeral });
     }
     return postClanVoicePanel(interaction);
   }
