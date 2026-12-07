@@ -200,7 +200,7 @@ async function sendVoicePatrolProgress(message, client, targetUser = message.aut
         ? '💪 **Good progress!** Stay active and keep going.'
         : '🎙️ **Your patrol has started.** Stay in voice and build your progress.';
 
-  const embed = new EmbedBuilder()
+  const progressEmbed = new EmbedBuilder()
     .setColor(isOnPatrol ? 0x2ECC71 : 0x7F8C8D)
     .setTitle('🎖️ DAILY QUEST • VOICE PATROL')
     .setDescription(
@@ -211,7 +211,6 @@ async function sendVoicePatrolProgress(message, client, targetUser = message.aut
       progressMessage
     )
     .addFields(
-      { name: '📡 PATROL STATUS', value: channelStatus, inline: false },
       { name: '⏳ Time Remaining', value: `**${remaining}**`, inline: true },
       { name: '💰 Mission Reward', value: '**₱20,000 bCash**', inline: true },
       { name: '🏅 Rewards Earned Today', value: `**${status.rewardsToday || 0}**`, inline: true },
@@ -221,9 +220,15 @@ async function sendVoicePatrolProgress(message, client, targetUser = message.aut
     .setFooter({ text: 'BARRACKS • DAILY QUEST • Resets at 12:00 AM PHT' })
     .setTimestamp();
 
-  await message.reply({ embeds: [embed] });
-}
+  const patrolStatusEmbed = new EmbedBuilder()
+    .setColor(isOnPatrol ? 0x2ECC71 : 0x7F8C8D)
+    .setTitle('📡 PATROL STATUS')
+    .setDescription(channelStatus)
+    .setFooter({ text: 'BARRACKS • DAILY QUEST' })
+    .setTimestamp();
 
+  await message.reply({ embeds: [progressEmbed, patrolStatusEmbed] });
+}
 export default {
   name: Events.MessageCreate,
   async execute(message, client) {
