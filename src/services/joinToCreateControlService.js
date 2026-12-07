@@ -60,10 +60,18 @@ function panelPayload(channel, notice = null) {
 async function returnToControlPanel(interaction, channel, notice) {
   const payload = { ...panelPayload(channel, notice), allowedMentions: { parse: [] } };
   if (interaction.isModalSubmit?.()) {
-    await interaction.reply({ ...payload, ephemeral: true });
-  } else {
-    await interaction.update(payload);
+    // Modal submissions originate from the public control-panel message.
+    // Acknowledge the modal without creating a reply, then edit that same post.
+    await interaction.deferUpdate();
+    if (interaction.message) {
+      await interaction.message.edit(payload);
+      return;
+    }
+    // Defensive fallback for clients that do not provide the source message.
+    await interaction.editReply(payload);
+    return;
   }
+  await interaction.update(payload);
 }
 
 async function getOwnedChannel(interaction, channelId, allowClaim = false) {
