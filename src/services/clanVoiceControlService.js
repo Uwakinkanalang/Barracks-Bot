@@ -92,7 +92,7 @@ export async function handleClanVoiceSelect(interaction) {
       return reply(interaction, selected === 'lock' ? '🔒 Clan voice channel locked.' : '🔓 Clan voice channel unlocked.');
     }
     if (selected === 'reset') {
-      return interaction.reply({ content: '♻️ **Reset clan voice permissions?**\nThis removes custom channel permission overrides and restores the channel to its inherited category permissions. Other channel settings will remain unchanged.', components: [
+      return interaction.reply({ content: '♻️ **Reset clan voice permissions?**\nThis clears custom permission overrides and restores default access for @everyone, clan members, the Leader, and the Vice Leader. Other channel settings will remain unchanged.', components: [
         new ActionRowBuilder().addComponents(
           new ButtonBuilder().setCustomId(`${P}:reset:confirm`).setLabel('Confirm Reset').setStyle(ButtonStyle.Danger),
           new ButtonBuilder().setCustomId(`${P}:reset:cancel`).setLabel('Cancel').setStyle(ButtonStyle.Secondary)
@@ -149,7 +149,7 @@ export async function handleClanVoiceReset(interaction) {
   if (action === 'cancel') return interaction.update({ content: 'Reset cancelled. No permissions were changed.', components: [] });
   const result = await getClan(interaction);
   if (result.error) return reply(interaction, result.error);
-  const baseline = [];
+  const baseline = [{ id: interaction.guildId, allow: ['ViewChannel', 'Connect', 'Speak'] }];
   if (result.clan.roleId) baseline.push({ id: result.clan.roleId, allow: ['ViewChannel', 'Connect', 'Speak'] });
   for (const userId of [result.clan.leaderId, result.clan.viceLeaderId].filter(Boolean)) baseline.push({ id: String(userId), allow: ['ViewChannel', 'Connect', 'Speak'] });
   await result.channel.permissionOverwrites.set(baseline, 'Clan leadership reset voice channel permissions to the clan defaults');
