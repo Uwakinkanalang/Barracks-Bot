@@ -333,20 +333,33 @@ export async function handleVoiceControlSelect(interaction) {
     });
     return;
   }
-  if (['invite', 'reject', 'transfer'].includes(action)) {
+  if (['invite', 'reject'].includes(action)) {
+    await interaction.update(panelPayload(channel));
+    const targetSelect = new MentionableSelectMenuBuilder()
+      .setCustomId(`${PREFIX}:target:${action}:${channelId}`)
+      .setPlaceholder('Choose a Server Member or Role')
+      .setMinValues(1)
+      .setMaxValues(1);
+    const labels = {
+      invite: 'Choose a server member or role to invite to this temporary voice channel.',
+      reject: 'Choose a server member or role to block from joining this temporary voice channel.'
+    };
+    await interaction.followUp({
+      content: labels[action],
+      components: [new ActionRowBuilder().addComponents(targetSelect)],
+      ephemeral: true
+    });
+    return;
+  }
+  if (action === 'transfer') {
     await interaction.update(panelPayload(channel));
     const memberSelect = new UserSelectMenuBuilder()
       .setCustomId(`${PREFIX}:target:${action}:${channelId}`)
       .setPlaceholder('Choose a Server Member')
       .setMinValues(1)
       .setMaxValues(1);
-    const labels = {
-      invite: 'Choose a server member to invite to this temporary voice channel.',
-      reject: 'Choose a server member to block from joining this temporary voice channel.',
-      transfer: 'Choose a Server Member to become the new channel owner.'
-    };
     await interaction.followUp({
-      content: labels[action],
+      content: 'Choose a Server Member to become the new channel owner.',
       components: [new ActionRowBuilder().addComponents(memberSelect)],
       ephemeral: true
     });
@@ -383,16 +396,28 @@ export async function handleVoiceControlTargetSelect(interaction) {
     return;
   }
 
-  if (action === 'permit') {
+  if (['permit', 'invite', 'reject'].includes(action)) {
     const role = await interaction.guild.roles.fetch(targetId).catch(() => null);
     if (role) {
       if (role.id === interaction.guild.id || role.managed) {
-        await interaction.update({ content: 'That role cannot be permitted for this channel. Choose a regular server role or member.', components: [] });
+        await interaction.update({ content: 'That role cannot be selected. Choose a regular server role or member.', components: [] });
         return;
       }
-      await channel.permissionOverwrites.edit(role.id, { ViewChannel: true, Connect: true }, { reason: 'Temporary channel owner permitted a role' });
-      await interaction.update({ content: `✅ The **${role.name}** role is now permitted to view and join **${channel.name}**.`, components: [], allowedMentions: { parse: [] } });
-      return;
+      if (action === 'permit' || action === 'invite') {
+        await channel.permissionOverwrites.edit(role.id, { ViewChannel: true, Connect: true }, {
+          reason: action === 'permit' ? 'Temporary channel owner permitted a role' : 'Temporary channel owner invited a role'
+        });
+        const message = action === 'permit'
+          ? `✅ The **${role.name}** role is now permitted to view and join **${channel.name}**.`
+          : `✉️ The **${role.name}** role was given access to view and join **${channel.name}**.`;
+        await interaction.update({ content: message, components: [], allowedMentions: { parse: [] } });
+        return;
+      }
+      if (action === 'reject') {
+        await channel.permissionOverwrites.edit(role.id, { Connect: false }, { reason: 'Temporary channel owner rejected a role' });
+        await interaction.update({ content: `⛔ The **${role.name}** role is blocked from joining **${channel.name}**.`, components: [], allowedMentions: { parse: [] } });
+        return;
+      }
     }
   }
 
