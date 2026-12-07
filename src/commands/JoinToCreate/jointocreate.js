@@ -73,7 +73,7 @@ export default {
         .addSubcommand((subcommand) =>
             subcommand
                 .setName("config")
-                .setDescription("Open controls for your temporary voice channel.")
+                .setDescription("Post a public shared control panel in this text channel.")
         ),
     category: "utility",
 
