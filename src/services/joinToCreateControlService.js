@@ -19,8 +19,9 @@ function canSetVoiceStatus(member) {
 function panelPayload(channel, notice = null) {
   const embed = new EmbedBuilder()
     .setColor(0x3A7D44)
-    .setTitle('🎛️ Barracks • Voice Channel Controls')
-     .setDescription(`Manage **${channel.name}** using the menus below.\n\n**Channel Settings**\n✏️ Name • 👥 Limit • 💬 Status • 🎮 Game • 🔎 LFM • 📶 Bitrate • 🌐 Region • 💬 Text • 🔞 NSFW\n\n**Ownership**\n👑 Transfer • 🙋 Claim\n\n**Permissions**\n🔒 Lock • 🔓 Unlock • ✅ Permit • ⛔ Reject • ✉️ Invite • 👻 Ghost • 👁️ Unghost`)
+    .setTitle('Barracks Temporary Channel Controls')
+    .setThumbnail('https://cdn.discordapp.com/attachments/1572883657440366673/1579541600407781486/Chibi_Barracks_Soldier_Emblem_1.png?ex=6b183640&is=6b16e4c0&hm=bac7e04111565d984ce90e22cf56853ea84b0151510845e45d458cb13a28b59d')
+     .setDescription('Control your channel using the menus below\n\n• Use the dropdowns to manage settings and permissions')
     .setFooter({ text: 'Barracks Join-to-Create • Your channel, your rules' });
   if (notice) embed.setDescription(`${embed.data.description || ''}\n\n${notice}`);
   const settings = new StringSelectMenuBuilder()
