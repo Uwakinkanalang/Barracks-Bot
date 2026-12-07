@@ -12,11 +12,14 @@ export default {
         .setName('panel')
         .setDescription('Post the Create and Join Clan panel in the configured clan channel')
     )
-    .addSubcommand(subcommand =>
-      subcommand
-        .setName('voiceconfig')
+    .addSubcommandGroup(group => group
+      .setName('voice')
+      .setDescription('Manage clan voice channel controls')
+      .addSubcommand(subcommand => subcommand
+        .setName('config')
         .setDescription('Post the Clan Voice Control Panel')
         .addChannelOption(option => option.setName('channel').setDescription('Text channel where the panel will be posted').addChannelTypes(ChannelType.GuildText).setRequired(true))
+      )
     )
     .addSubcommand(subcommand =>
       subcommand
@@ -110,9 +113,10 @@ export default {
       return interaction.reply({ content: 'This command can only be used in a server.', ephemeral: true });
     }
 
+    const subcommandGroup = interaction.options.getSubcommandGroup(false);
     const subcommand = interaction.options.getSubcommand();
 
-    if (subcommand === 'voiceconfig') return postClanVoicePanel(interaction);
+    if (subcommandGroup === 'voice' && subcommand === 'config') return postClanVoicePanel(interaction);
 
     if (subcommand === 'panel') {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
