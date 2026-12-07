@@ -210,11 +210,6 @@ async function sendVoicePatrolProgress(message, client, targetUser = message.aut
       `⏱️ **${formatDuration(progress)} / 4h 00m**\n\n` +
       progressMessage
     )
-    .addFields(
-      { name: '⏳ Time Remaining', value: `**${remaining}**`, inline: true },
-      { name: '💰 Mission Reward', value: '**₱20,000 bCash**', inline: true },
-      { name: '🏅 Rewards Earned Today', value: `**${status.rewardsToday || 0}**`, inline: true },
-    )
     .setAuthor({ name: `${targetMember?.displayName || targetUser.username}'s Voice Patrol`, iconURL: targetUser.displayAvatarURL({ size: 128 }) })
     .setThumbnail(targetUser.displayAvatarURL({ size: 256 }))
     .setFooter({ text: 'BARRACKS • DAILY QUEST • Resets at 12:00 AM PHT' })
@@ -224,6 +219,11 @@ async function sendVoicePatrolProgress(message, client, targetUser = message.aut
     .setColor(isOnPatrol ? 0x2ECC71 : 0x7F8C8D)
     .setTitle('📡 PATROL STATUS')
     .setDescription(channelStatus)
+    .addFields(
+      { name: '⏳ Time Remaining', value: `**${remaining}**`, inline: true },
+      { name: '💰 Mission Reward', value: '**₱20,000 bCash**', inline: true },
+      { name: '🏅 Rewards Earned Today', value: `**${status.rewardsToday || 0}**`, inline: true },
+    )
     .setFooter({ text: 'BARRACKS • DAILY QUEST' })
     .setTimestamp();
 
