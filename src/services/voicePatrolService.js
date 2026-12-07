@@ -51,7 +51,7 @@ async function announceReward(client, guild, channelId, userId) {
         embeds: [{
           color: 0x2ECC71,
           title: '🎖️ VOICE PATROL COMPLETED!',
-          description: `Congratulations, <@${userId}>!\nYou've successfully completed your **Voice Patrol**.`,
+          description: `You've successfully completed your 4 hours **Voice Patrol**, <@${userId}>!`,
           fields: [{ name: '🪙 Reward', value: `**${reward}**`, inline: true }],
           footer: { text: 'BARRACKS • DAILY QUEST' },
         }],
