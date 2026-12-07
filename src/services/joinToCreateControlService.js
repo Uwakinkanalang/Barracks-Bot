@@ -1,6 +1,7 @@
 import {
   ActionRowBuilder, EmbedBuilder, StringSelectMenuBuilder, ModalBuilder,
-  TextInputBuilder, TextInputStyle, PermissionFlagsBits, Routes
+  TextInputBuilder, TextInputStyle, PermissionFlagsBits, Routes,
+  ButtonBuilder, ButtonStyle
 } from 'discord.js';
 
 const PREFIX = 'jtcctl';
@@ -75,6 +76,61 @@ function makeModal(channelId, action) {
   return modal;
 }
 
+function makeLfmModal(channelId) {
+  const modal = new ModalBuilder()
+    .setCustomId(`${PREFIX}:modal:lfm:${channelId}`)
+    .setTitle('Create Looking for Members Post');
+  const game = new TextInputBuilder().setCustomId('game').setLabel('Game').setPlaceholder('What are you playing?')
+    .setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(50);
+  const players = new TextInputBuilder().setCustomId('players').setLabel('Total players (including you)')
+    .setPlaceholder('2-10').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(2);
+  const duration = new TextInputBuilder().setCustomId('duration').setLabel('Duration in hours (1-4)')
+    .setPlaceholder('2').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(1).setValue('2');
+  modal.addComponents(
+    new ActionRowBuilder().addComponents(game),
+    new ActionRowBuilder().addComponents(players),
+    new ActionRowBuilder().addComponents(duration)
+  );
+  return modal;
+}
+
+function buildLfmEmbed(record) {
+  const spotsLeft = Math.max(0, record.partySize - record.members.length);
+  const roster = record.members.map((userId, index) =>
+    `${index + 1}. <@${userId}>${userId === record.hostId ? ' 👑' : ''}`
+  );
+  return new EmbedBuilder()
+    .setColor(0x5865F2)
+    .setTitle(`🎮 Looking for: ${record.game}`)
+    .setDescription(`<@${record.hostId}> is looking for ${record.partySize - 1} player${record.partySize - 1 === 1 ? '' : 's'}!`)
+    .addFields({ name: `Party (${record.members.length}/${record.partySize}) — ${spotsLeft} places left`, value: roster.join('\n') })
+    .setFooter({ text: spotsLeft === 0 ? 'Party full • Barracks-Bot' : `Expires <t:${Math.floor(record.expiresAt / 1000)}:R> • Join to enter the host's voice channel` })
+    .setTimestamp(new Date(record.createdAt));
+}
+
+function buildLfmButtons(disabled = false) {
+  return [new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('lfg:join').setLabel('Join').setEmoji('🎮').setStyle(ButtonStyle.Success).setDisabled(disabled),
+    new ButtonBuilder().setCustomId('lfg:leave').setLabel('Leave').setStyle(ButtonStyle.Secondary).setDisabled(disabled)
+  )];
+}
+
+async function closeLfmPost(client, guildId, info) {
+  if (!info.lfmMessageId) return false;
+  const key = `guild:${guildId}:lfg:${info.lfmMessageId}`;
+  const record = await client.db.get(key, null);
+  const target = await client.channels.fetch('1571156879323697204').catch(() => null);
+  const post = await target?.messages?.fetch(info.lfmMessageId).catch(() => null);
+  if (post) {
+    const embed = post.embeds[0]
+      ? EmbedBuilder.from(post.embeds[0]).setColor(0x747F8D).setFooter({ text: 'The party host closed this LFG post.' })
+      : new EmbedBuilder().setColor(0x747F8D).setTitle('🔕 LFG Closed');
+    await post.edit({ embeds: [embed], components: [] }).catch(() => {});
+  }
+  await client.db.delete?.(key);
+  return Boolean(record || post);
+}
+
 export async function postTemporaryVoiceControlPanel(client, channel) {
   const payload = panelPayload(channel);
   // Voice-channel text chat messages are sent through the channel messages REST endpoint.
@@ -122,40 +178,17 @@ export async function handleVoiceControlSelect(interaction) {
   }
   if (action === 'lfm') {
     const enabled = !String(channel.name).startsWith('[LFM]');
-    const name = enabled ? `[LFM] ${channel.name}` : channel.name.replace(/^\\[LFM\\]\\s*/i, '');
-    await channel.setName(name.slice(0, 100), 'Temporary channel LFM setting changed');
-
-    let announcementPosted = false;
-    try {
-      const announcementChannel = await interaction.guild.channels.fetch('1571156879323697204').catch(() => null);
-      if (announcementChannel?.isTextBased?.() && typeof announcementChannel.send === 'function') {
-        const announcement = new EmbedBuilder()
-          .setColor(enabled ? 0x3A7D44 : 0x747F8D)
-          .setTitle(enabled ? '🔎 Looking for Members!' : '🔕 LFM Closed')
-          .setDescription(
-            enabled
-              ? `**<@${interaction.user.id}>** is looking for members to join their temporary voice channel.\\n\\n🎧 **Channel:** <#${channel.id}>\\n🟢 **Status:** LFM is now ON`
-              : `**<@${interaction.user.id}>** is no longer looking for members.\\n\\n🎧 **Channel:** <#${channel.id}>\\n⚪ **Status:** LFM is now OFF`
-          )
-          .setFooter({ text: 'Barracks • Join-to-Create' })
-          .setTimestamp();
-        await announcementChannel.send({
-          embeds: [announcement],
-          allowedMentions: { users: [interaction.user.id] }
-        });
-        announcementPosted = true;
-      }
-    } catch (error) {
-      interaction.client.logger?.warn?.(`Failed to post LFM announcement in 1571156879323697204: ${error.message}`);
+    if (enabled) {
+      await interaction.showModal(makeLfmModal(channelId));
+      return;
     }
-
-    const statusText = enabled
-      ? '🔎 Looking for Members is now **ON**.'
-      : '🔕 Looking for Members is now **OFF**.';
+    const cleanName = channel.name.replace(/^\\[LFM\\]\\s*/i, '');
+    await channel.setName(cleanName.slice(0, 100), 'Temporary channel LFM setting disabled');
+    await closeLfmPost(interaction.client, interaction.guildId, result.info);
+    delete result.info.lfmMessageId;
+    await interaction.client.db.set(`guild:${interaction.guildId}:jointocreate`, result.config);
     await interaction.reply({
-      content: announcementPosted
-        ? `${statusText} Announcement posted in <#1571156879323697204>.`
-        : `${statusText} I couldn't post the announcement in <#1571156879323697204>; please check my channel permissions.`,
+      content: '🔕 Looking for Members is now **OFF**. The LFG post has been closed.',
       ephemeral: true,
       allowedMentions: { parse: [] }
     });
@@ -176,6 +209,73 @@ export async function handleVoiceControlModal(interaction) {
     return;
   }
   const { channel, config, info } = result;
+  if (action === 'lfm') {
+    const game = interaction.fields.getTextInputValue('game').trim();
+    const partySize = Number(interaction.fields.getTextInputValue('players').trim());
+    const durationHours = Number(interaction.fields.getTextInputValue('duration').trim());
+    if (!game || !Number.isInteger(partySize) || partySize < 2 || partySize > 10 ||
+        !Number.isInteger(durationHours) || durationHours < 1 || durationHours > 4) {
+      await interaction.reply({ content: 'Please enter a game, **2–10** total players, and a duration of **1–4** hours.', ephemeral: true });
+      return;
+    }
+    if (interaction.member?.voice?.channelId !== channel.id) {
+      await interaction.reply({ content: 'Join your temporary voice channel before creating an LFG post.', ephemeral: true });
+      return;
+    }
+    const announcementChannel = await interaction.guild.channels.fetch('1571156879323697204').catch(() => null);
+    if (!announcementChannel?.isTextBased?.() || typeof announcementChannel.send !== 'function') {
+      await interaction.reply({ content: 'I cannot access the LFG announcement channel <#1571156879323697204>. Check my channel permissions.', ephemeral: true });
+      return;
+    }
+    const createdAt = Date.now();
+    const record = {
+      guildId: interaction.guildId, channelId: announcementChannel.id, messageId: null,
+      hostId: interaction.user.id, voiceChannelId: channel.id, game, partySize,
+      members: [interaction.user.id], createdAt,
+      expiresAt: createdAt + durationHours * 60 * 60 * 1000
+    };
+    await channel.setName(`[LFM] ${channel.name}`.slice(0, 100), 'Temporary channel LFM setting enabled');
+    try {
+      const post = await announcementChannel.send({
+        embeds: [buildLfmEmbed(record)], components: buildLfmButtons(),
+        allowedMentions: { users: [interaction.user.id] }
+      });
+      record.messageId = post.id;
+      await interaction.client.db.set(`guild:${interaction.guildId}:lfg:${post.id}`, record);
+      info.lfmMessageId = post.id;
+      await interaction.client.db.set(`guild:${interaction.guildId}:jointocreate`, config);
+      await interaction.reply({
+        content: `🔎 LFM is now **ON**! Your **${game}** party post is live in <#1571156879323697204>: ${post.url}`,
+        ephemeral: true, allowedMentions: { parse: [] }
+      });
+      const timer = setTimeout(async () => {
+        const key = `guild:${interaction.guildId}:lfg:${post.id}`;
+        const current = await interaction.client.db.get(key, null);
+        if (!current) return;
+        const target = await interaction.client.channels.fetch(current.channelId).catch(() => null);
+        const expiredPost = await target?.messages?.fetch(current.messageId).catch(() => null);
+        if (expiredPost) await expiredPost.edit({
+          embeds: [EmbedBuilder.from(expiredPost.embeds[0]).setColor(0x747F8D).setFooter({ text: 'This party has expired.' })],
+          components: []
+        }).catch(() => {});
+        await interaction.client.db.delete?.(key);
+        const latest = await interaction.client.db.get(`guild:${interaction.guildId}:jointocreate`, {});
+        const latestInfo = latest?.temporaryChannels?.[channel.id];
+        if (latestInfo?.lfmMessageId === post.id) {
+          delete latestInfo.lfmMessageId;
+          await interaction.client.db.set(`guild:${interaction.guildId}:jointocreate`, latest);
+          const voice = await interaction.client.channels.fetch(channel.id).catch(() => null);
+          if (voice?.name?.startsWith('[LFM]')) await voice.setName(voice.name.replace(/^\\[LFM\\]\\s*/i, '').slice(0, 100), 'LFM post expired').catch(() => {});
+        }
+      }, durationHours * 60 * 60 * 1000);
+      timer.unref?.();
+    } catch (error) {
+      await channel.setName(channel.name.replace(/^\\[LFM\\]\\s*/i, '').slice(0, 100), 'LFM post creation failed').catch(() => {});
+      interaction.client.logger?.warn?.(`Failed to create LFM post: ${error.message}`);
+      await interaction.reply({ content: 'I could not create the LFG post. Check my Send Messages, Embed Links, and Manage Channels permissions.', ephemeral: true });
+    }
+    return;
+  }
   const value = interaction.fields.getTextInputValue('value').trim();
   if (!value) {
     await interaction.reply({ content: 'Please enter a value.', ephemeral: true });
