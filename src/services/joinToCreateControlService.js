@@ -163,11 +163,9 @@ export async function handleVoiceControlModal(interaction) {
     return;
   }
   if (action === 'status') {
-    if (typeof channel.setStatus !== 'function') {
-      await interaction.reply({ content: 'Your installed Discord.js build does not support voice-channel status updates yet.', ephemeral: true });
-      return;
-    }
-    await channel.setStatus(value.slice(0, 500));
+    await interaction.client.rest.put(`/channels/${channel.id}/voice-status`, {
+      body: { status: value.slice(0, 500) }
+    });
     await interaction.reply({ content: '✅ Voice-channel status updated.', ephemeral: true });
     return;
   }
