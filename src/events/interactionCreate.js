@@ -1156,7 +1156,7 @@ export default {
                 (String(entry.leaderId || '') === interaction.user.id
                   ? Boolean(entry.viceLeaderId)
                   : (String(entry.viceLeaderId || '') === interaction.user.id ||
-                    (Array.isArray(entry.memberIds) && entry.memberIds.map(String).includes(interaction.user.id))));
+                    (Array.isArray(entry.memberIds) && entry.memberIds.map(String).includes(interaction.user.id)))));
               if (!memberships.length) {
                 await interaction.update({ content: 'You are no longer listed as a member of an approved clan.', embeds: [], components: [] });
                 return;
