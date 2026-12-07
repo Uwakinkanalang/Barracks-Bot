@@ -1,5 +1,5 @@
 import {
-  ActionRowBuilder, StringSelectMenuBuilder, MentionableSelectMenuBuilder,
+  ActionRowBuilder, StringSelectMenuBuilder, MentionableSelectMenuBuilder, UserSelectMenuBuilder,
   ModalBuilder, TextInputBuilder, TextInputStyle, ButtonBuilder, ButtonStyle,
   ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize,
   MessageFlags
@@ -86,7 +86,9 @@ export async function handleClanVoiceSelect(interaction) {
   }
   if (type === 'permissions') {
     if (selected === 'lock' || selected === 'unlock') {
-      await channel.permissionOverwrites.edit(interaction.guildId, { Connect: selected === 'unlock' }, { reason: `Clan leadership ${selected}ed clan voice channel` });
+      await channel.permissionOverwrites.edit(interaction.guildId, { Connect: selected === 'lock' ? false : null }, { reason: `Clan leadership ${selected}ed clan voice channel` });
+      if (clan.roleId) await channel.permissionOverwrites.edit(clan.roleId, { ViewChannel: true, Connect: true, Speak: true });
+      for (const leaderId of [clan.leaderId, clan.viceLeaderId].filter(Boolean)) await channel.permissionOverwrites.edit(String(leaderId), { ViewChannel: true, Connect: true, Speak: true });
       return reply(interaction, selected === 'lock' ? '🔒 Clan voice channel locked.' : '🔓 Clan voice channel unlocked.');
     }
     if (selected === 'reset') {
@@ -97,8 +99,9 @@ export async function handleClanVoiceSelect(interaction) {
         )
       ], flags: MessageFlags.Ephemeral });
     }
-    const selector = new MentionableSelectMenuBuilder().setCustomId(`${P}:target:${selected}`).setPlaceholder(selected === 'invite' ? 'Choose a member to invite' : 'Choose a member or role').setMinValues(1).setMaxValues(1);
-    if (selected === 'invite') selector.setPlaceholder('Choose a member to invite');
+    const selector = selected === 'invite'
+      ? new UserSelectMenuBuilder().setCustomId(`${P}:target:${selected}`).setPlaceholder('Choose a member to invite').setMinValues(1).setMaxValues(1)
+      : new MentionableSelectMenuBuilder().setCustomId(`${P}:target:${selected}`).setPlaceholder('Choose a member or role').setMinValues(1).setMaxValues(1);
     return interaction.reply({ content: selected === 'invite' ? 'Choose a member to invite to your clan voice channel.' : 'Choose a member or role.', components: [new ActionRowBuilder().addComponents(selector)], flags: MessageFlags.Ephemeral });
   }
 }
@@ -146,6 +149,9 @@ export async function handleClanVoiceReset(interaction) {
   if (action === 'cancel') return interaction.update({ content: 'Reset cancelled. No permissions were changed.', components: [] });
   const result = await getClan(interaction);
   if (result.error) return reply(interaction, result.error);
-  await result.channel.permissionOverwrites.set([], 'Clan leadership reset voice channel permissions to category defaults');
-  return interaction.update({ content: '♻️ Clan voice permissions have been reset to the category defaults. Other channel settings were not changed.', components: [] });
+  const baseline = [];
+  if (result.clan.roleId) baseline.push({ id: result.clan.roleId, allow: ['ViewChannel', 'Connect', 'Speak'] });
+  for (const userId of [result.clan.leaderId, result.clan.viceLeaderId].filter(Boolean)) baseline.push({ id: String(userId), allow: ['ViewChannel', 'Connect', 'Speak'] });
+  await result.channel.permissionOverwrites.set(baseline, 'Clan leadership reset voice channel permissions to the clan defaults');
+  return interaction.update({ content: '♻️ Clan voice permissions have been reset. Clan members, the Leader, and the Vice Leader have their standard access restored; custom overrides were cleared. Other channel settings were not changed.', components: [] });
 }
