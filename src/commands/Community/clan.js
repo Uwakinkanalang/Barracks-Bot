@@ -155,19 +155,22 @@ export default {
       }
       const panelEmbed = new EmbedBuilder()
         .setColor(0xD4A017)
-        .setTitle('👑 BARRACKS • CLAN LEADER PANEL')
-        .setDescription('Your command post for managing your clan. Only the Clan Leader and Vice Clan Leader of an approved clan can use these controls.')
+        .setTitle('👑 BARRACKS • CLAN LEADER PANEL V2')
+        .setDescription('Your command post for managing an approved clan. The Clan Leader and Vice Clan Leader can manage members and requests; only the current Clan Leader can transfer leadership.')
         .addFields(
-          { name: '👥 Manage Members', value: 'View your clan roster.', inline: true },
-          { name: '📨 Join Requests', value: 'Check pending applications.', inline: true },
-          { name: '⚙️ Clan Settings', value: 'View your clan details and rules.', inline: true },
+          { name: '👥 Members', value: 'View your clan roster.', inline: true },
+          { name: '📨 Requests', value: 'Review pending applications.', inline: true },
+          { name: '⚙️ Clan Details', value: 'View clan information and rules.', inline: true },
+          { name: '👑 Leadership', value: 'Transfer leadership to a regular clan member.', inline: true },
+          { name: '➖ Member Management', value: 'Remove a regular clan member.', inline: true },
         )
-        .setFooter({ text: 'Barracks • Leadership Command' });
+        .setFooter({ text: 'Barracks • Clan Leadership V2' });
       const row = new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId('clan:leader:members').setLabel('Members').setEmoji('👥').setStyle(ButtonStyle.Primary),
         new ButtonBuilder().setCustomId('clan:leader:requests').setLabel('Requests').setEmoji('📨').setStyle(ButtonStyle.Primary),
         new ButtonBuilder().setCustomId('clan:leader:settings').setLabel('Details').setEmoji('⚙️').setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder().setCustomId('clan:leader:kickmember').setLabel('Remove Member').setEmoji('➖').setStyle(ButtonStyle.Danger)
+        new ButtonBuilder().setCustomId('clan:leader:kickmember').setLabel('Remove Member').setEmoji('➖').setStyle(ButtonStyle.Danger),
+        new ButtonBuilder().setCustomId('clan:leader:transfer').setLabel('Transfer Leadership').setEmoji('👑').setStyle(ButtonStyle.Success)
       );
       await channel.send({ embeds: [panelEmbed], components: [row] });
       return interaction.reply({ content: `✅ Clan Leader Panel posted in <#${channel.id}>. Only your approved clan's Leader and Vice Leader can use it.`, flags: MessageFlags.Ephemeral });
