@@ -228,7 +228,6 @@ async function sendVoicePatrolProgress(message, client, targetUser = message.aut
     .addFields(
       { name: '⏳ Time Remaining', value: `**${remaining}**`, inline: true },
       { name: '💰 Mission Reward', value: '**₱20,000 bCash**', inline: true },
-      { name: '🏅 Rewards Earned Today', value: `**${status.rewardsToday || 0}**`, inline: true },
     )
     .setFooter({ text: 'BARRACKS • DAILY QUEST' })
     .setTimestamp();
