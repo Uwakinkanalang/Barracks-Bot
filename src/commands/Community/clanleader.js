@@ -1,4 +1,4 @@
-import { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, PermissionFlagsBits, MessageFlags } from 'discord.js';
+import { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, PermissionFlagsBits, MessageFlags, ContainerBuilder, TextDisplayBuilder } from 'discord.js';
 
 export default {
   data: new SlashCommandBuilder()
@@ -37,12 +37,10 @@ export default {
       return interaction.reply({ content: 'Choose a text channel where the bot can send messages.', flags: MessageFlags.Ephemeral });
     }
 
-    const panelEmbed = new EmbedBuilder()
-      .setColor(0xD4A017)
-      .setTitle('CLAN LEADER PANEL')
-      .setDescription('Your command post for managing an approved clan.\nThe Clan Leader and Vice Clan Leader can manage members and requests.\nOnly the current Clan Leader can transfer leadership.')
-      .setFooter({ text: 'Barracks Clan' });
-
+    const panelContent = [
+      new TextDisplayBuilder().setContent('# CLAN LEADER PANEL'),
+      new TextDisplayBuilder().setContent('Your command post for managing an approved clan.\nThe Clan Leader and Vice Clan Leader can manage members and requests.\nOnly the current Clan Leader can transfer leadership.')
+    ];
     const row = new ActionRowBuilder().addComponents(
       new ButtonBuilder().setCustomId('clan:leader:members').setLabel('Members').setEmoji('👥').setStyle(ButtonStyle.Primary),
       new ButtonBuilder().setCustomId('clan:leader:requests').setLabel('Requests').setEmoji('📨').setStyle(ButtonStyle.Primary),
@@ -50,8 +48,9 @@ export default {
       new ButtonBuilder().setCustomId('clan:leader:kickmember').setLabel('Remove Member').setEmoji('➖').setStyle(ButtonStyle.Danger),
       new ButtonBuilder().setCustomId('clan:leader:transfer').setLabel('Transfer Leadership').setEmoji('👑').setStyle(ButtonStyle.Success)
     );
+    const panel = new ContainerBuilder().setAccentColor(0xD4A017).addTextDisplayComponents(...panelContent).addActionRowComponents(row);
 
-    await channel.send({ embeds: [panelEmbed], components: [row] });
+    await channel.send({ components: [panel], flags: MessageFlags.IsComponentsV2 });
     return interaction.reply({
       content: `✅ Clan Leader Panel posted in <#${channel.id}>. Only the approved clan's Leader and Vice Leader can use it.`,
       flags: MessageFlags.Ephemeral
