@@ -177,11 +177,23 @@ export async function handleVoiceControlSelect(interaction) {
     return;
   }
   if (action === 'lfm') {
-    const enabled = !String(channel.name).startsWith('[LFM]');
-    if (enabled) {
+    // The active LFG record is authoritative; channel names can be edited manually
+    // and must not decide whether the LFM toggle is on or off.
+    const messageId = result.info.lfmMessageId;
+    const activeRecord = messageId
+      ? await interaction.client.db.get(`guild:${interaction.guildId}:lfg:${messageId}`, null)
+      : null;
+
+    if (!messageId || !activeRecord) {
+      // Clear stale state left by a deleted/expired LFG post.
+      if (messageId) {
+        delete result.info.lfmMessageId;
+        await interaction.client.db.set(`guild:${interaction.guildId}:jointocreate`, result.config);
+      }
       await interaction.showModal(makeLfmModal(channelId));
       return;
     }
+
     const cleanName = channel.name.replace(/^\\[LFM\\]\\s*/i, '');
     await channel.setName(cleanName.slice(0, 100), 'Temporary channel LFM setting disabled');
     await closeLfmPost(interaction.client, interaction.guildId, result.info);
@@ -234,7 +246,8 @@ export async function handleVoiceControlModal(interaction) {
       members: [interaction.user.id], createdAt,
       expiresAt: createdAt + durationHours * 60 * 60 * 1000
     };
-    await channel.setName(`[LFM] ${channel.name}`.slice(0, 100), 'Temporary channel LFM setting enabled');
+    const baseChannelName = channel.name.replace(/^\\[LFM\\]\\s*/i, '');
+    await channel.setName(`[LFM] ${baseChannelName}`.slice(0, 100), 'Temporary channel LFM setting enabled');
     try {
       const post = await announcementChannel.send({
         embeds: [buildLfmEmbed(record)], components: buildLfmButtons(),
