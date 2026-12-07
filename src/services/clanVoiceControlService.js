@@ -41,42 +41,43 @@ async function getClan(interaction) {
     [String(c.leaderId || ''), String(c.viceLeaderId || '')].includes(interaction.user.id));
   if (!clan) return { error: 'Only the Clan Leader and Vice Clan Leader of an approved clan can use this panel.' };
 
+  // Fetch the guild channel cache so existing channels are not missed.
+  await interaction.guild.channels.fetch().catch(() => null);
   let channel = clan.voiceChannelId
-    ? await interaction.guild.channels.fetch(clan.voiceChannelId).catch(() => null)
+    ? interaction.guild.channels.cache.get(String(clan.voiceChannelId)) || null
     : null;
 
   if (!channel?.isVoiceBased()) {
     const categoryId = '1574641736695816334';
-    const category = await interaction.guild.channels.fetch(categoryId).catch(() => null);
+    const category = interaction.guild.channels.cache.get(categoryId) ||
+      await interaction.guild.channels.fetch(categoryId).catch(() => null);
     if (!category || category.type !== 4) {
       return { error: 'The clan voice category is missing or unavailable. Please ask a server administrator to check category 1574641736695816334.' };
     }
 
+    // Match the already-created channel by clan role overwrite first, then its clan name.
     channel = interaction.guild.channels.cache.find(candidate =>
+      candidate.parentId === categoryId &&
+      candidate.isVoiceBased() &&
+      clan.roleId &&
+      candidate.permissionOverwrites?.cache?.has(String(clan.roleId))
+    ) || interaction.guild.channels.cache.find(candidate =>
       candidate.parentId === categoryId &&
       candidate.isVoiceBased() &&
       candidate.name === clan.name
     ) || null;
 
     if (!channel) {
-      try {
-        channel = await interaction.guild.channels.create({
-          name: String(clan.name || 'Clan Voice').slice(0, 100),
-          type: 2,
-          parent: categoryId,
-          reason: `Restore missing voice channel for approved clan: ${clan.name}`,
-        });
-      } catch (error) {
-        return { error: `I couldn't restore your clan voice channel. Please check that I have **Manage Channels** permission in the clan voice category. (${error.message})` };
-      }
+      return { error: 'I could not match your existing clan voice channel to your clan. No new channel was created. Please ask a server administrator to check the channel is inside the clan voice category and that the clan role has access to it.' };
     }
 
     clan.voiceChannelId = channel.id;
-    const updatedClans = clans.map(entry => String(entry.id) === String(clan.id) ? clan : entry);
-    await interaction.client.db.set(storageKey, updatedClans);
+    await interaction.client.db.set(storageKey, clans.map(entry =>
+      String(entry.id) === String(clan.id) ? clan : entry
+    ));
   }
 
-  if (!channel?.isVoiceBased()) return { error: 'Your clan voice channel could not be recovered. Please contact a server administrator.' };
+  if (!channel?.isVoiceBased()) return { error: 'Your clan voice channel could not be found. No channel was created.' };
   return { clan, channel };
 }
 
