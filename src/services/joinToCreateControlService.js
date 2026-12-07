@@ -58,9 +58,23 @@ function panelPayload(channel, notice = null) {
 }
 
 async function returnToControlPanel(interaction, channel, notice) {
-  // Send only a separate ephemeral confirmation. Do not create or replace
-  // another Join-to-Create settings panel; leave the original panel untouched.
-  await interaction.reply({
+  // Reset the select menus to their placeholders on the existing panel.
+  // Then send the confirmation separately as an ephemeral follow-up.
+  const payload = { ...panelPayload(channel), allowedMentions: { parse: [] } };
+  if (interaction.isModalSubmit?.()) {
+    await interaction.deferUpdate();
+    if (interaction.message) {
+      await interaction.message.edit(payload);
+    }
+    await interaction.followUp({
+      content: notice || '✅ Setting updated.',
+      ephemeral: true,
+      allowedMentions: { parse: [] }
+    });
+    return;
+  }
+  await interaction.update(payload);
+  await interaction.followUp({
     content: notice || '✅ Setting updated.',
     ephemeral: true,
     allowedMentions: { parse: [] }
