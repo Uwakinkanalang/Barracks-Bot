@@ -126,9 +126,12 @@ async function getOwnedChannel(interaction, channelId, allowClaim = false) {
 }
 
 async function resolveControlChannel(interaction, encodedChannelId, allowClaim = false, shared = false) {
-  const channelId = shared ? interaction.member?.voice?.channelId : encodedChannelId;
-  if (shared && !channelId) return { error: 'Join your temporary voice channel before using this shared control panel.' };
-  if (shared && interaction.member?.voice?.channelId !== channelId) return { error: 'You must remain in the temporary voice channel you are managing.' };
+  const voiceChannelId = interaction.member?.voice?.channelId;
+  const channelId = shared ? voiceChannelId : encodedChannelId;
+  if (shared && !voiceChannelId) return { error: 'Join your temporary voice channel before using this shared control panel.' };
+  if (shared && encodedChannelId !== 'shared' && encodedChannelId !== voiceChannelId) {
+    return { error: 'You changed voice channels. Reopen the shared panel while connected to the channel you want to manage.' };
+  }
   return getOwnedChannel(interaction, channelId, allowClaim);
 }
 
