@@ -87,8 +87,8 @@ export async function handleClanVoiceSelect(interaction) {
   }
   if (type === 'permissions') {
     if (selected === 'lock' || selected === 'unlock') {
-      await channel.permissionOverwrites.edit(interaction.guildId, { Connect: selected === 'lock' ? false : null }, { reason: `Clan leadership ${selected}ed clan voice channel` });
-      if (clan.roleId) await channel.permissionOverwrites.edit(clan.roleId, { ViewChannel: true, Connect: true, Speak: true });
+      await channel.permissionOverwrites.edit(interaction.guildId, { ViewChannel: true, Connect: selected === 'lock' ? false : true, Speak: true }, { reason: `Clan leadership ${selected}ed clan voice channel` });
+      if (clan.roleId) await channel.permissionOverwrites.edit(clan.roleId, { ViewChannel: true, Connect: selected === 'lock' ? false : true, Speak: true });
       for (const leaderId of [clan.leaderId, clan.viceLeaderId].filter(Boolean)) await channel.permissionOverwrites.edit(String(leaderId), { ViewChannel: true, Connect: true, Speak: true });
       return reply(interaction, selected === 'lock' ? '🔒 Clan voice channel locked.' : '🔓 Clan voice channel unlocked.');
     }
@@ -113,7 +113,6 @@ export async function handleClanVoiceTarget(interaction) {
   const result = await getClan(interaction);
   if (result.error) return reply(interaction, result.error);
   const { channel } = result;
-  const isRole = interaction.roles?.has(target);
   const permissions = action === 'reject' ? { ViewChannel: false, Connect: false } : { ViewChannel: true, Connect: true, Speak: true };
   await channel.permissionOverwrites.edit(target, permissions, { reason: `Clan leadership ${action}ed a channel member or role` });
   return reply(interaction, action === 'reject' ? '⛔ Access denied for the selected member or role.' : action === 'invite' ? '✉️ Member invited to the clan voice channel.' : '✅ Access granted to the selected member or role.');
