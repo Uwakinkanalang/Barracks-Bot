@@ -33,13 +33,28 @@ export default {
             if (Array.isArray(clans)) {
                 let changed = false;
                 for (const clan of clans) {
-                    if (Array.isArray(clan.memberIds) && clan.memberIds.includes(user.id)) {
-                        clan.memberIds = clan.memberIds.filter(userId => userId !== user.id);
+                    if (String(clan.leaderId || '') === user.id) {
+                        const viceId = String(clan.viceLeaderId || '');
+                        if (viceId) {
+                            clan.leaderId = viceId;
+                            clan.viceLeaderId = null;
+                            clan.memberIds = (Array.isArray(clan.memberIds) ? clan.memberIds : [])
+                                .filter(memberId => String(memberId) !== user.id && String(memberId) !== viceId);
+                            logger.info(`Promoted Vice Clan Leader ${viceId} to Clan Leader for ${clan.name} after leader departure.`);
+                        } else {
+                            clan.leadershipNeedsStaff = true;
+                            logger.warn(`Clan ${clan.name} has no Vice Leader; staff intervention is required.`);
+                        }
                         changed = true;
-                    }
-                    if (clan.viceLeaderId === user.id) {
-                        clan.viceLeaderId = null;
-                        changed = true;
+                    } else {
+                        if (Array.isArray(clan.memberIds) && clan.memberIds.some(memberId => String(memberId) === user.id)) {
+                            clan.memberIds = clan.memberIds.filter(memberId => String(memberId) !== user.id);
+                            changed = true;
+                        }
+                        if (String(clan.viceLeaderId || '') === user.id) {
+                            clan.viceLeaderId = null;
+                            changed = true;
+                        }
                     }
                 }
                 if (changed) await member.client.db.set(clanKey, clans);
