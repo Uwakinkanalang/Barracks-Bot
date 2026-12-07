@@ -163,7 +163,7 @@ export async function handleVoiceControlModal(interaction) {
     return;
   }
   if (action === 'status') {
-    await interaction.client.rest.put(`/channels/${channel.id}/voice-status`, {
+    await interaction.client.rest.put(Routes.channelVoiceStatus(channel.id), {
       body: { status: value.slice(0, 500) }
     });
     await interaction.reply({ content: '✅ Voice-channel status updated.', ephemeral: true });
