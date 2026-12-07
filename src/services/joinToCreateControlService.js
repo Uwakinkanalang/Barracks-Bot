@@ -122,9 +122,43 @@ export async function handleVoiceControlSelect(interaction) {
   }
   if (action === 'lfm') {
     const enabled = !String(channel.name).startsWith('[LFM]');
-    const name = enabled ? `[LFM] ${channel.name}` : channel.name.replace(/^\[LFM\]\s*/i, '');
+    const name = enabled ? `[LFM] ${channel.name}` : channel.name.replace(/^\\[LFM\\]\\s*/i, '');
     await channel.setName(name.slice(0, 100), 'Temporary channel LFM setting changed');
-    await interaction.reply({ content: enabled ? '🔎 Looking for Members is now **ON**.' : 'Looking for Members is now **OFF**.', ephemeral: true });
+
+    let announcementPosted = false;
+    try {
+      const announcementChannel = await interaction.guild.channels.fetch('1571156879323697204').catch(() => null);
+      if (announcementChannel?.isTextBased?.() && typeof announcementChannel.send === 'function') {
+        const announcement = new EmbedBuilder()
+          .setColor(enabled ? 0x3A7D44 : 0x747F8D)
+          .setTitle(enabled ? '🔎 Looking for Members!' : '🔕 LFM Closed')
+          .setDescription(
+            enabled
+              ? `**<@${interaction.user.id}>** is looking for members to join their temporary voice channel.\\n\\n🎧 **Channel:** <#${channel.id}>\\n🟢 **Status:** LFM is now ON`
+              : `**<@${interaction.user.id}>** is no longer looking for members.\\n\\n🎧 **Channel:** <#${channel.id}>\\n⚪ **Status:** LFM is now OFF`
+          )
+          .setFooter({ text: 'Barracks • Join-to-Create' })
+          .setTimestamp();
+        await announcementChannel.send({
+          embeds: [announcement],
+          allowedMentions: { users: [interaction.user.id] }
+        });
+        announcementPosted = true;
+      }
+    } catch (error) {
+      interaction.client.logger?.warn?.(`Failed to post LFM announcement in 1571156879323697204: ${error.message}`);
+    }
+
+    const statusText = enabled
+      ? '🔎 Looking for Members is now **ON**.'
+      : '🔕 Looking for Members is now **OFF**.';
+    await interaction.reply({
+      content: announcementPosted
+        ? `${statusText} Announcement posted in <#1571156879323697204>.`
+        : `${statusText} I couldn't post the announcement in <#1571156879323697204>; please check my channel permissions.`,
+      ephemeral: true,
+      allowedMentions: { parse: [] }
+    });
     return;
   }
   if (['name', 'limit', 'status', 'game', 'permit', 'reject', 'invite', 'transfer'].includes(action)) {
