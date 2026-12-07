@@ -58,7 +58,12 @@ function panelPayload(channel, notice = null) {
 }
 
 async function returnToControlPanel(interaction, channel, notice) {
-  await interaction.update({ ...panelPayload(channel, notice), allowedMentions: { parse: [] } });
+  const payload = { ...panelPayload(channel, notice), allowedMentions: { parse: [] } };
+  if (interaction.isModalSubmit?.()) {
+    await interaction.reply({ ...payload, ephemeral: true });
+  } else {
+    await interaction.update(payload);
+  }
 }
 
 async function getOwnedChannel(interaction, channelId, allowClaim = false) {
