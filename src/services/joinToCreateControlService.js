@@ -72,7 +72,7 @@ function makeModal(channelId, action) {
     name: ['Change Channel Name', 'Enter the new channel name', 'New name', 100],
     limit: ['Change User Limit', 'Enter a number from 0 to 99 (0 = unlimited)', '0-99', 2],
     status: ['Set Channel Status', 'Enter a short status for this voice channel', 'Status', 500],
-    game: ['Set Game', 'Enter the game name to show in the channel name', 'Game name', 40],
+    game: ['Set Game', 'Enter game name for channel name', 'Game name', 40],
     permit: ['Permit Member', 'Enter a member mention or Discord ID', '@member or ID', 30],
     reject: ['Reject Member', 'Enter a member mention or Discord ID', '@member or ID', 30],
     invite: ['Invite Member', 'Enter a member mention or Discord ID', '@member or ID', 30],
