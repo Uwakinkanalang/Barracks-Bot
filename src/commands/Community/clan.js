@@ -177,23 +177,22 @@ export default {
       if (!channel.isTextBased() || !channel.send) {
         return interaction.reply({ content: 'Choose a text channel where the bot can send messages.', flags: MessageFlags.Ephemeral });
       }
-      const panelEmbed = new EmbedBuilder()
-        .setColor(0x5865F2)
-        .setTitle('🛡️ BARRACKS • CLAN MEMBER PANEL')
-        .setDescription('Your squad information hub. Members of an approved clan can check their clan details, roster, rules, or leave their clan.')
-        .addFields(
-          { name: '🏰 Clan Details', value: 'View your clan information.', inline: true },
-          { name: '👥 Clan Members', value: 'See who is in your squad.', inline: true },
-          { name: '📜 Clan Rules', value: 'Review the rules of your squad.', inline: true }
+      const panel = new ContainerBuilder()
+        .setAccentColor(0xD4A017)
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent('# 🛡️ BARRACKS • CLAN MEMBER PANEL'),
+          new TextDisplayBuilder().setContent('Your squad information hub. Members of an approved clan can check their clan details, roster, rules, or leave their clan.'),
+          new TextDisplayBuilder().setContent('🏰 **Clan Details** — View your clan information.\n👥 **Clan Members** — See who is in your squad.\n📜 **Clan Rules** — Review the rules of your squad.')
         )
-        .setFooter({ text: 'Barracks • Member Command Post' });
-      const row = new ActionRowBuilder().addComponents(
-        new ButtonBuilder().setCustomId('clan:member:details').setLabel('Clan Details').setEmoji('🏰').setStyle(ButtonStyle.Primary),
-        new ButtonBuilder().setCustomId('clan:member:members').setLabel('Members').setEmoji('👥').setStyle(ButtonStyle.Primary),
-        new ButtonBuilder().setCustomId('clan:member:rules').setLabel('Clan Rules').setEmoji('📜').setStyle(ButtonStyle.Secondary),
-        new ButtonBuilder().setCustomId('clan:leave:open').setLabel('Leave Clan').setEmoji('🚪').setStyle(ButtonStyle.Danger)
-      );
-      await channel.send({ embeds: [panelEmbed], components: [row] });
+        .addActionRowComponents(
+          new ActionRowBuilder().addComponents(
+            new ButtonBuilder().setCustomId('clan:member:details').setLabel('Clan Details').setEmoji('🏰').setStyle(ButtonStyle.Primary),
+            new ButtonBuilder().setCustomId('clan:member:members').setLabel('Members').setEmoji('👥').setStyle(ButtonStyle.Primary),
+            new ButtonBuilder().setCustomId('clan:member:rules').setLabel('Clan Rules').setEmoji('📜').setStyle(ButtonStyle.Secondary),
+            new ButtonBuilder().setCustomId('clan:leave:open').setLabel('Leave Clan').setEmoji('🚪').setStyle(ButtonStyle.Danger)
+          )
+        );
+      await channel.send({ components: [panel], flags: MessageFlags.IsComponentsV2 });
       return interaction.reply({ content: `✅ Clan Member Panel posted in <#${channel.id}>. Any member of an approved clan can use it.`, flags: MessageFlags.Ephemeral });
     }
 
