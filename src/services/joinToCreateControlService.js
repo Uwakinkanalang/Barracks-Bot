@@ -112,7 +112,10 @@ export async function handleVoiceControlSelect(interaction) {
     const everyone = interaction.guild.id;
     if (action === 'lock') await channel.permissionOverwrites.edit(everyone, { Connect: false }, { reason: 'Temporary channel owner locked channel' });
     if (action === 'unlock') await channel.permissionOverwrites.edit(everyone, { Connect: true }, { reason: 'Temporary channel owner unlocked channel' });
-    if (action === 'ghost') await channel.permissionOverwrites.edit(everyone, { ViewChannel: false }, { reason: 'Temporary channel owner hid channel' });
+    if (action === 'ghost') {
+      await channel.permissionOverwrites.edit(everyone, { ViewChannel: false }, { reason: 'Temporary channel owner hid channel' });
+      await channel.permissionOverwrites.edit(result.info.ownerId, { ViewChannel: true, Connect: true, Speak: true }, { reason: 'Keep temporary channel owner access while hidden' });
+    }
     if (action === 'unghost') await channel.permissionOverwrites.edit(everyone, { ViewChannel: true }, { reason: 'Temporary channel owner made channel visible' });
     await interaction.reply({ content: `✅ ${({ lock: 'Channel locked.', unlock: 'Channel unlocked.', ghost: 'Channel hidden from @everyone.', unghost: 'Channel visible to @everyone.' })[action]}`, ephemeral: true });
     return;
