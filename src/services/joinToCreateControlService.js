@@ -98,7 +98,8 @@ function makeModal(channelId, action) {
   const [title, label, placeholder, maxLength] = labels[action];
   const modal = new ModalBuilder().setCustomId(`${PREFIX}:modal:${action}:${channelId}`).setTitle(title);
   const input = new TextInputBuilder().setCustomId('value').setLabel(label).setPlaceholder(placeholder)
-    .setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(maxLength);
+    .setStyle(TextInputStyle.Short).setRequired(action !== 'game').setMaxLength(maxLength);
+  if (action === 'game') input.setPlaceholder('Enter a game name, or leave blank to remove it');
   modal.addComponents(new ActionRowBuilder().addComponents(input));
   return modal;
 }
@@ -428,7 +429,18 @@ export async function handleVoiceControlModal(interaction) {
     return;
   }
   if (action === 'game') {
-    const clean = channel.name.replace(/^🎮\s*[^|•]+\s*[|•]\s*/u, '');
+    const gamePrefix = channel.name.match(/^🎮\\s*[^|•]+\\s*[|•]\\s*/u);
+    if (!value) {
+      if (!gamePrefix) {
+        await interaction.reply({ content: 'There is no Set Game display to remove.', ephemeral: true });
+        return;
+      }
+      const cleanName = channel.name.slice(gamePrefix[0].length).trim() || 'Voice Channel';
+      await channel.setName(cleanName, 'Temporary channel game display removed');
+      await interaction.reply({ content: '🎮 Set Game has been removed from your channel name.', ephemeral: true });
+      return;
+    }
+    const clean = gamePrefix ? channel.name.slice(gamePrefix[0].length).trim() : channel.name;
     await channel.setName(`🎮 ${value.slice(0, 35)} • ${clean}`.slice(0, 100), 'Temporary channel game updated');
     await reply({ content: '🎮 Game display updated in the channel name.', ephemeral: true });
     return;
