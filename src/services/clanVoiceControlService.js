@@ -94,6 +94,13 @@ function modal(action) {
     ));
 }
 
+async function resetPanelMenus(interaction) {
+  // Re-render the public V2 panel after a selection so both menus return to their placeholders.
+  if (interaction.message?.editable) {
+    await interaction.message.edit(panelPayload()).catch(() => null);
+  }
+}
+
 async function reply(interaction, content) {
   if (interaction.deferred || interaction.replied) return interaction.followUp({ content, flags: MessageFlags.Ephemeral });
   return interaction.reply({ content, flags: MessageFlags.Ephemeral });
@@ -112,6 +119,7 @@ export async function handleClanVoiceSelect(interaction) {
   const result = await getClan(interaction);
   if (result.error) return reply(interaction, result.error);
   const { clan, channel } = result;
+  await resetPanelMenus(interaction);
   if (type === 'settings') {
     if (['limit', 'bitrate', 'region'].includes(selected)) return interaction.showModal(modal(selected));
     if (selected === 'lfm') {
