@@ -34,12 +34,49 @@ function panelPayload() {
 }
 
 async function getClan(interaction) {
-  const clans = await interaction.client.db.get(`guild:${interaction.guildId}:clans`, []);
-  const clan = (Array.isArray(clans) ? clans : []).find(c => c.status === 'approved' &&
+  const storageKey = `guild:${interaction.guildId}:clans`;
+  const storedClans = await interaction.client.db.get(storageKey, []);
+  const clans = Array.isArray(storedClans) ? storedClans : [];
+  const clan = clans.find(c => c.status === 'approved' &&
     [String(c.leaderId || ''), String(c.viceLeaderId || '')].includes(interaction.user.id));
   if (!clan) return { error: 'Only the Clan Leader and Vice Clan Leader of an approved clan can use this panel.' };
-  const channel = clan.voiceChannelId ? await interaction.guild.channels.fetch(clan.voiceChannelId).catch(() => null) : null;
-  if (!channel?.isVoiceBased()) return { error: 'Your clan voice channel could not be found. Please contact a server administrator.' };
+
+  let channel = clan.voiceChannelId
+    ? await interaction.guild.channels.fetch(clan.voiceChannelId).catch(() => null)
+    : null;
+
+  if (!channel?.isVoiceBased()) {
+    const categoryId = '1574641736695816334';
+    const category = await interaction.guild.channels.fetch(categoryId).catch(() => null);
+    if (!category || category.type !== 4) {
+      return { error: 'The clan voice category is missing or unavailable. Please ask a server administrator to check category 1574641736695816334.' };
+    }
+
+    channel = interaction.guild.channels.cache.find(candidate =>
+      candidate.parentId === categoryId &&
+      candidate.isVoiceBased() &&
+      candidate.name === clan.name
+    ) || null;
+
+    if (!channel) {
+      try {
+        channel = await interaction.guild.channels.create({
+          name: String(clan.name || 'Clan Voice').slice(0, 100),
+          type: 2,
+          parent: categoryId,
+          reason: `Restore missing voice channel for approved clan: ${clan.name}`,
+        });
+      } catch (error) {
+        return { error: `I couldn't restore your clan voice channel. Please check that I have **Manage Channels** permission in the clan voice category. (${error.message})` };
+      }
+    }
+
+    clan.voiceChannelId = channel.id;
+    const updatedClans = clans.map(entry => String(entry.id) === String(clan.id) ? clan : entry);
+    await interaction.client.db.set(storageKey, updatedClans);
+  }
+
+  if (!channel?.isVoiceBased()) return { error: 'Your clan voice channel could not be recovered. Please contact a server administrator.' };
   return { clan, channel };
 }
 
