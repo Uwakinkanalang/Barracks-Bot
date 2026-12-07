@@ -248,6 +248,7 @@ export async function handleVoiceControlSelect(interaction) {
     const nextNsfw = !channel.nsfw;
     try {
       await channel.edit({ nsfw: nextNsfw }, 'Temporary channel owner toggled NSFW');
+      await saveOwnerPreference(interaction, result.config, { nsfw: nextNsfw });
       await reply({ content: `🔞 NSFW is now **${nextNsfw ? 'ON' : 'OFF'}**.`, ephemeral: true });
     } catch (error) {
       await reply({ content: `I couldn't change the NSFW setting: ${error.message}`, ephemeral: true });
@@ -468,6 +469,13 @@ export async function handleVoiceControlTargetSelect(interaction) {
   }
 }
 
+async function saveOwnerPreference(interaction, config, updates) {
+  if (!config.userPreferences) config.userPreferences = {};
+  const current = config.userPreferences[interaction.user.id] || {};
+  config.userPreferences[interaction.user.id] = { ...current, ...updates, updatedAt: Date.now() };
+  await interaction.client.db.set(`guild:${interaction.guildId}:jointocreate`, config);
+}
+
 export async function handleVoiceControlModal(interaction) {
   const [, , action, channelId] = interaction.customId.split(':');
   const result = await getOwnedChannel(interaction, channelId);
@@ -556,6 +564,7 @@ export async function handleVoiceControlModal(interaction) {
   }
   if (action === 'name') {
     await channel.setName(value.slice(0, 100), 'Temporary channel owner changed channel name');
+    await saveOwnerPreference(interaction, config, { name: channel.name });
     await reply({ content: '✅ Channel name updated.', ephemeral: true });
     return;
   }
@@ -566,6 +575,7 @@ export async function handleVoiceControlModal(interaction) {
       return;
     }
     await channel.setUserLimit(limit);
+    await saveOwnerPreference(interaction, config, { userLimit: limit });
     await reply({ content: `✅ User limit set to **${limit === 0 ? 'Unlimited' : limit}**.`, ephemeral: true });
     return;
   }
@@ -573,6 +583,7 @@ export async function handleVoiceControlModal(interaction) {
     await interaction.client.rest.patch(`${Routes.channel(channel.id)}/voice-status`, {
       body: { status: value.slice(0, 500) }
     });
+    await saveOwnerPreference(interaction, config, { voiceStatus: value.slice(0, 500) });
     await reply({ content: '✅ Voice-channel status updated.', ephemeral: true });
     return;
   }
@@ -585,11 +596,13 @@ export async function handleVoiceControlModal(interaction) {
       }
       const cleanName = channel.name.slice(gamePrefix[0].length).trim() || 'Voice Channel';
       await channel.setName(cleanName, 'Temporary channel game display removed');
+      await saveOwnerPreference(interaction, config, { name: channel.name });
       await interaction.reply({ content: '🎮 Set Game has been removed from your channel name.', ephemeral: true });
       return;
     }
     const clean = gamePrefix ? channel.name.slice(gamePrefix[0].length).trim() : channel.name;
     await channel.setName(`🎮 ${value.slice(0, 35)} • ${clean}`.slice(0, 100), 'Temporary channel game updated');
+    await saveOwnerPreference(interaction, config, { name: channel.name });
     await reply({ content: '🎮 Game display updated in the channel name.', ephemeral: true });
     return;
   }
@@ -602,6 +615,7 @@ export async function handleVoiceControlModal(interaction) {
     }
     try {
       await channel.setBitrate(kbps * 1000, 'Temporary channel owner changed bitrate');
+      await saveOwnerPreference(interaction, config, { bitrate: kbps * 1000 });
       await reply({ content: `📶 Voice bitrate set to **${kbps} kbps**.`, ephemeral: true });
     } catch (error) {
       await reply({ content: `Discord couldn't apply that bitrate: ${error.message}`, ephemeral: true });
@@ -612,6 +626,7 @@ export async function handleVoiceControlModal(interaction) {
     const region = value.toLowerCase();
     try {
       await channel.setRTCRegion(region === 'auto' ? null : region, 'Temporary channel owner changed voice region');
+      await saveOwnerPreference(interaction, config, { rtcRegion: region === 'auto' ? null : region });
       await reply({ content: `🌐 Voice region set to **${region === 'auto' ? 'Automatic' : region}**.`, ephemeral: true });
     } catch (error) {
       await reply({ content: 'Discord could not apply that region. Enter **auto** or a supported Discord voice region ID.', ephemeral: true });
