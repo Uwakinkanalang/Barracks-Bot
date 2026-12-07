@@ -1,6 +1,7 @@
 import {
   ActionRowBuilder, EmbedBuilder, StringSelectMenuBuilder, ModalBuilder,
-  TextInputBuilder, TextInputStyle, PermissionFlagsBits, Routes
+  TextInputBuilder, TextInputStyle, PermissionFlagsBits, Routes,
+  ButtonBuilder, ButtonStyle
 } from 'discord.js';
 
 const PREFIX = 'jtcctl';
@@ -75,6 +76,61 @@ function makeModal(channelId, action) {
   return modal;
 }
 
+function makeLfmModal(channelId) {
+  const modal = new ModalBuilder()
+    .setCustomId(`${PREFIX}:modal:lfm:${channelId}`)
+    .setTitle('Create Looking for Members Post');
+  const game = new TextInputBuilder().setCustomId('game').setLabel('Game').setPlaceholder('What are you playing?')
+    .setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(50);
+  const players = new TextInputBuilder().setCustomId('players').setLabel('Total players (including you)')
+    .setPlaceholder('2-10').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(2);
+  const duration = new TextInputBuilder().setCustomId('duration').setLabel('Duration in hours (1-4)')
+    .setPlaceholder('2').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(1).setValue('2');
+  modal.addComponents(
+    new ActionRowBuilder().addComponents(game),
+    new ActionRowBuilder().addComponents(players),
+    new ActionRowBuilder().addComponents(duration)
+  );
+  return modal;
+}
+
+function buildLfmEmbed(record) {
+  const spotsLeft = Math.max(0, record.partySize - record.members.length);
+  const roster = record.members.map((userId, index) =>
+    `${index + 1}. <@${userId}>${userId === record.hostId ? ' 👑' : ''}`
+  );
+  return new EmbedBuilder()
+    .setColor(0x5865F2)
+    .setTitle(`🎮 Looking for: ${record.game}`)
+    .setDescription(`<@${record.hostId}> is looking for ${record.partySize - 1} player${record.partySize - 1 === 1 ? '' : 's'}!`)
+    .addFields({ name: `Party (${record.members.length}/${record.partySize}) — ${spotsLeft} places left`, value: roster.join('\\n') })
+    .setFooter({ text: spotsLeft === 0 ? 'Party full • Barracks-Bot' : `Expires <t:${Math.floor(record.expiresAt / 1000)}:R> • Join to enter the host's voice channel` })
+    .setTimestamp(new Date(record.createdAt));
+}
+
+function buildLfmButtons(disabled = false) {
+  return [new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('lfg:join').setLabel('Join').setEmoji('🎮').setStyle(ButtonStyle.Success).setDisabled(disabled),
+    new ButtonBuilder().setCustomId('lfg:leave').setLabel('Leave').setStyle(ButtonStyle.Secondary).setDisabled(disabled)
+  )];
+}
+
+async function closeLfmPost(client, guildId, info) {
+  if (!info.lfmMessageId) return false;
+  const key = `guild:${guildId}:lfg:${info.lfmMessageId}`;
+  const record = await client.db.get(key, null);
+  const target = await client.channels.fetch('1571156879323697204').catch(() => null);
+  const post = await target?.messages?.fetch(info.lfmMessageId).catch(() => null);
+  if (post) {
+    const embed = post.embeds[0]
+      ? EmbedBuilder.from(post.embeds[0]).setColor(0x747F8D).setFooter({ text: 'The party host closed this LFG post.' })
+      : new EmbedBuilder().setColor(0x747F8D).setTitle('🔕 LFG Closed');
+    await post.edit({ embeds: [embed], components: [] }).catch(() => {});
+  }
+  await client.db.delete?.(key);
+  return Boolean(record || post);
+}
+
 export async function postTemporaryVoiceControlPanel(client, channel) {
   const payload = panelPayload(channel);
   // Voice-channel text chat messages are sent through the channel messages REST endpoint.
@@ -122,40 +178,17 @@ export async function handleVoiceControlSelect(interaction) {
   }
   if (action === 'lfm') {
     const enabled = !String(channel.name).startsWith('[LFM]');
-    const name = enabled ? `[LFM] ${channel.name}` : channel.name.replace(/^\\[LFM\\]\\s*/i, '');
-    await channel.setName(name.slice(0, 100), 'Temporary channel LFM setting changed');
-
-    let announcementPosted = false;
-    try {
-      const announcementChannel = await interaction.guild.channels.fetch('1571156879323697204').catch(() => null);
-      if (announcementChannel?.isTextBased?.() && typeof announcementChannel.send === 'function') {
-        const announcement = new EmbedBuilder()
-          .setColor(enabled ? 0x3A7D44 : 0x747F8D)
-          .setTitle(enabled ? '🔎 Looking for Members!' : '🔕 LFM Closed')
-          .setDescription(
-            enabled
-              ? `**<@${interaction.user.id}>** is looking for members to join their temporary voice channel.\\n\\n🎧 **Channel:** <#${channel.id}>\\n🟢 **Status:** LFM is now ON`
-              : `**<@${interaction.user.id}>** is no longer looking for members.\\n\\n🎧 **Channel:** <#${channel.id}>\\n⚪ **Status:** LFM is now OFF`
-          )
-          .setFooter({ text: 'Barracks • Join-to-Create' })
-          .setTimestamp();
-        await announcementChannel.send({
-          embeds: [announcement],
-          allowedMentions: { users: [interaction.user.id] }
-        });
-        announcementPosted = true;
-      }
-    } catch (error) {
-      interaction.client.logger?.warn?.(`Failed to post LFM announcement in 1571156879323697204: ${error.message}`);
+    if (enabled) {
+      await interaction.showModal(makeLfmModal(channelId));
+      return;
     }
-
-    const statusText = enabled
-      ? '🔎 Looking for Members is now **ON**.'
-      : '🔕 Looking for Members is now **OFF**.';
+    const cleanName = channel.name.replace(/^\\[LFM\\]\\s*/i, '');
+    await channel.setName(cleanName.slice(0, 100), 'Temporary channel LFM setting disabled');
+    await closeLfmPost(interaction.client, interaction.guildId, result.info);
+    delete result.info.lfmMessageId;
+    await interaction.client.db.set(`guild:${interaction.guildId}:jointocreate`, result.config);
     await interaction.reply({
-      content: announcementPosted
-        ? `${statusText} Announcement posted in <#1571156879323697204>.`
-        : `${statusText} I couldn't post the announcement in <#1571156879323697204>; please check my channel permissions.`,
+      content: '🔕 Looking for Members is now **OFF**. The LFG post has been closed.',
       ephemeral: true,
       allowedMentions: { parse: [] }
     });
