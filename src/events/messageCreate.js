@@ -212,6 +212,7 @@ async function sendVoicePatrolProgress(message, client, targetUser = message.aut
   const progressEmbed = new EmbedBuilder()
     .setColor(isOnPatrol ? 0x2ECC71 : 0x7F8C8D)
     .setTitle('📊 MISSION PROGRESS')
+    .setThumbnail(targetUser.displayAvatarURL({ size: 256 }))
     .setDescription(
       `**MISSION PROGRESS** • ${percent}%\n` +
       `[${bar}]\n` +
@@ -224,6 +225,7 @@ async function sendVoicePatrolProgress(message, client, targetUser = message.aut
   const patrolStatusEmbed = new EmbedBuilder()
     .setColor(isOnPatrol ? 0x2ECC71 : 0x7F8C8D)
     .setTitle('📡 PATROL STATUS')
+    .setThumbnail(targetUser.displayAvatarURL({ size: 256 }))
     .setDescription(channelStatus)
     .addFields(
       { name: '⏳ Time Remaining', value: `**${remaining}**`, inline: true },
