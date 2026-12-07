@@ -1720,6 +1720,12 @@ export default {
               handler: 'general'
             }, interactionTraceContext));
           }
+        } else if (interaction.isUserSelectMenu() || interaction.isRoleSelectMenu()) {
+          if (interaction.customId.startsWith('jtcctl:target:')) {
+            const { handleVoiceControlTargetSelect } = await import('../services/joinToCreateControlService.js');
+            await handleVoiceControlTargetSelect(interaction);
+            return;
+          }
         } else if (interaction.isStringSelectMenu()) {
           if (interaction.customId.startsWith('jtcctl:select:')) {
             const { handleVoiceControlSelect } = await import('../services/joinToCreateControlService.js');
