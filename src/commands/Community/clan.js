@@ -209,11 +209,13 @@ export default {
       const clanList = await interaction.client.db.get(storageKey, []);
       const clans = Array.isArray(clanList) ? clanList : [];
       const memberships = clans.filter(entry => entry.status === 'approved' &&
-        entry.leaderId !== interaction.user.id &&
-        (String(entry.viceLeaderId || '') === interaction.user.id ||
-          (Array.isArray(entry.memberIds) && entry.memberIds.map(String).includes(interaction.user.id))));
+        (String(entry.leaderId || '') === interaction.user.id
+          ? Boolean(entry.viceLeaderId)
+          : (String(entry.viceLeaderId || '') === interaction.user.id ||
+            (Array.isArray(entry.memberIds) && entry.memberIds.map(String).includes(interaction.user.id))));
       if (!memberships.length) {
-        return interaction.reply({ content: 'You are not a member of an approved clan, or you are the Clan Leader. The Clan Leader must transfer leadership or delete the clan before leaving.', flags: MessageFlags.Ephemeral });
+        const leaderWithoutVice = clans.some(entry => entry.status === 'approved' && String(entry.leaderId || '') === interaction.user.id && !entry.viceLeaderId);
+        return interaction.reply({ content: leaderWithoutVice ? 'Your clan has no Vice Clan Leader. Assign a Vice Leader or contact staff before leaving; your clan will remain registered.' : 'You are not a member of an approved clan.', flags: MessageFlags.Ephemeral });
       }
       const member = await interaction.guild.members.fetch(interaction.user.id).catch(() => null);
       if (!member) return interaction.reply({ content: 'I could not find your server membership. Please try again.', flags: MessageFlags.Ephemeral });
@@ -228,8 +230,15 @@ export default {
         return interaction.reply({ content: 'I could not remove your clan role. Please check the bot role hierarchy and try again; your clan membership has not been changed.', flags: MessageFlags.Ephemeral });
       }
       for (const clan of memberships) {
-        clan.memberIds = (Array.isArray(clan.memberIds) ? clan.memberIds : []).filter(userId => String(userId) !== interaction.user.id);
-        if (String(clan.viceLeaderId || '') === interaction.user.id) clan.viceLeaderId = null;
+        if (String(clan.leaderId || '') === interaction.user.id) {
+          const promotedId = String(clan.viceLeaderId);
+          clan.leaderId = promotedId;
+          clan.viceLeaderId = null;
+          clan.memberIds = (Array.isArray(clan.memberIds) ? clan.memberIds : []).filter(userId => String(userId) !== promotedId && String(userId) !== interaction.user.id);
+        } else {
+          clan.memberIds = (Array.isArray(clan.memberIds) ? clan.memberIds : []).filter(userId => String(userId) !== interaction.user.id);
+          if (String(clan.viceLeaderId || '') === interaction.user.id) clan.viceLeaderId = null;
+        }
       }
       await interaction.client.db.set(storageKey, clans);
       let baseName = member.nickname || member.user.username;
