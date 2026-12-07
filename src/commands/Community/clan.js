@@ -1,6 +1,7 @@
 import { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, PermissionFlagsBits, MessageFlags } from 'discord.js';
 import { getNicknamePrefix } from '../Economy/nickname.js';
 import { getEconomyData, setEconomyData } from '../../utils/economy.js';
+import { postClanVoicePanel } from '../../services/clanVoiceControlService.js';
 
 export default {
   data: new SlashCommandBuilder()
@@ -10,6 +11,12 @@ export default {
       subcommand
         .setName('panel')
         .setDescription('Post the Create and Join Clan panel in the configured clan channel')
+    )
+    .addSubcommand(subcommand =>
+      subcommand
+        .setName('voiceconfig')
+        .setDescription('Post the Clan Voice Control Panel')
+        .addChannelOption(option => option.setName('channel').setDescription('Text channel where the panel will be posted').addChannelTypes(ChannelType.GuildText).setRequired(true))
     )
     .addSubcommand(subcommand =>
       subcommand
@@ -104,6 +111,8 @@ export default {
     }
 
     const subcommand = interaction.options.getSubcommand();
+
+    if (subcommand === 'voiceconfig') return postClanVoicePanel(interaction);
 
     if (subcommand === 'panel') {
       await interaction.deferReply({ flags: MessageFlags.Ephemeral });
