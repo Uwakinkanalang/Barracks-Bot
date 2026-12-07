@@ -16,6 +16,8 @@ const DISABLED_COMMAND_NAMES = new Set([
     'beg',
     'calculate',
     'hexcolor',
+    'flip',
+    'poll',
     'roll',
     'search',
     'weather',
