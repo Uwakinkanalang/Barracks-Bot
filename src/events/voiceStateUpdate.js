@@ -386,14 +386,14 @@ if (now - lastCreation < VOICE_CREATE_COOLDOWN_MS) {
                 }
 
                 const channelOptions = config.channelOptions?.[triggerChannel.id] || {};
+                const userPreferences = config.userPreferences?.[member.id] || {};
                 const nameTemplate = channelOptions.nameTemplate || config.channelNameTemplate || "{username}'s Room";
-                
-                let userLimit = channelOptions.userLimit ?? config.userLimit ?? 0;
-                const bitrate = clampVoiceBitrate(channelOptions.bitrate ?? config.bitrate ?? DEFAULT_VOICE_BITRATE);
 
+                let userLimit = userPreferences.userLimit ?? channelOptions.userLimit ?? config.userLimit ?? 0;
+                const bitrate = clampVoiceBitrate(userPreferences.bitrate ?? channelOptions.bitrate ?? config.bitrate ?? DEFAULT_VOICE_BITRATE);
                 userLimit = Math.max(0, Math.min(99, userLimit || 0));
 
-                logger.info(`Creating temporary channel for user ${member.id} with user limit: ${userLimit}`);
+                logger.info(`Creating temporary channel for user ${member.id} with saved user limit: ${userLimit}`);
 
                 const existingChannels = guild.channels.cache.filter(c =>
                     c.parentId === triggerChannel.parentId &&
@@ -401,11 +401,9 @@ if (now - lastCreation < VOICE_CREATE_COOLDOWN_MS) {
                 ).size;
 
                 let finalName;
-
-                if (
-                    nameTemplate.includes('{username}') ||
-                    nameTemplate.includes('{displayName}')
-                ) {
+                if (userPreferences.name) {
+                    finalName = userPreferences.name;
+                } else if (nameTemplate.includes('{username}') || nameTemplate.includes('{displayName}')) {
                     finalName = formatChannelName(nameTemplate, {
                         username: member.user.username,
                         userTag: member.user.tag,
@@ -427,10 +425,12 @@ if (now - lastCreation < VOICE_CREATE_COOLDOWN_MS) {
 
                 const tempChannel = await guild.channels.create({
                     name: channelName,
-type: ChannelType.GuildVoice,
+                    type: ChannelType.GuildVoice,
                     parent: triggerChannel.parentId,
-userLimit: userLimit === 0 ? undefined : userLimit,
-                    bitrate: bitrate,
+                    userLimit: userLimit === 0 ? undefined : userLimit,
+                    bitrate,
+                    nsfw: userPreferences.nsfw ?? false,
+                    rtcRegion: Object.prototype.hasOwnProperty.call(userPreferences, 'rtcRegion') ? userPreferences.rtcRegion : null,
                     permissionOverwrites: [
                         {
                             id: member.id,
@@ -446,6 +446,12 @@ userLimit: userLimit === 0 ? undefined : userLimit,
                         }
                     ]
                 });
+
+                if (userPreferences.voiceStatus) {
+                    await client.rest.patch(`/channels/${tempChannel.id}/voice-status`, {
+                        body: { status: userPreferences.voiceStatus }
+                    }).catch(error => logger.warn(`Could not restore saved voice status for ${member.id}: ${error.message}`));
+                }
 
                 await registerTemporaryChannel(client, guild.id, tempChannel.id, member.id, triggerChannel.id);
                 await postTemporaryVoiceControlPanel(client, tempChannel).catch(error => {
