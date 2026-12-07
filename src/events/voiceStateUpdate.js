@@ -477,6 +477,12 @@ userLimit: userLimit === 0 ? undefined : userLimit,
 
         async function deleteTemporaryChannel(client, channel, guildId) {
             try {
+                const config = await getJoinToCreateConfig(client, guildId);
+                const linkedTextChannelId = config.temporaryChannels?.[channel.id]?.textChannelId;
+                if (linkedTextChannelId) {
+                    const linkedTextChannel = await channel.guild.channels.fetch(linkedTextChannelId).catch(() => null);
+                    if (linkedTextChannel) await linkedTextChannel.delete('Linked temporary text channel closed with voice channel');
+                }
                 await unregisterTemporaryChannel(client, guildId, channel.id);
 
                 await channel.delete('Temporary voice channel - empty');

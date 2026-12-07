@@ -1,6 +1,6 @@
 import {
   ActionRowBuilder, EmbedBuilder, StringSelectMenuBuilder, ModalBuilder,
-  TextInputBuilder, TextInputStyle, PermissionFlagsBits, Routes,
+  TextInputBuilder, TextInputStyle, PermissionFlagsBits, Routes, ChannelType,
   ButtonBuilder, ButtonStyle
 } from 'discord.js';
 
@@ -20,7 +20,7 @@ function panelPayload(channel) {
   const embed = new EmbedBuilder()
     .setColor(0x3A7D44)
     .setTitle('🎛️ Barracks • Voice Channel Controls')
-    .setDescription(`Manage **${channel.name}** using the menus below. Only the channel owner can make changes.\n\n**Channel Settings**\n✏️ Name • 👥 Limit • 💬 Status • 🎮 Game • 🔎 LFM\n\n**Permissions**\n🔒 Lock • 🔓 Unlock • ✅ Permit • ⛔ Reject • ✉️ Invite • 👻 Ghost • 👁️ Unghost • 👑 Transfer`)
+     .setDescription(`Manage **${channel.name}** using the menus below.\n\n**Channel Settings**\n✏️ Name • 👥 Limit • 💬 Status • 🎮 Game • 🔎 LFM • 📶 Bitrate • 🌐 Region • 💬 Text • 🔞 NSFW\n\n**Ownership**\n👑 Transfer • 🙋 Claim\n\n**Permissions**\n🔒 Lock • 🔓 Unlock • ✅ Permit • ⛔ Reject • ✉️ Invite • 👻 Ghost • 👁️ Unghost`)
     .setFooter({ text: 'Barracks Join-to-Create • Your channel, your rules' });
   const settings = new StringSelectMenuBuilder()
     .setCustomId(`${PREFIX}:select:settings:${channel.id}`)
@@ -30,7 +30,12 @@ function panelPayload(channel) {
       { label: 'Change User Limit', value: 'limit', emoji: '👥' },
       { label: 'Set Channel Status', value: 'status', emoji: '💬' },
       { label: 'Set Game', value: 'game', emoji: '🎮' },
-      { label: 'Toggle LFM', value: 'lfm', emoji: '🔎' }
+      { label: 'Toggle LFM', value: 'lfm', emoji: '🔎' },
+      { label: 'Change Bitrate', value: 'bitrate', emoji: '📶' },
+      { label: 'Change Region', value: 'region', emoji: '🌐' },
+      { label: 'Create Text Channel', value: 'text', emoji: '💬' },
+      { label: 'Toggle NSFW', value: 'nsfw', emoji: '🔞' },
+      { label: 'Claim Ownership', value: 'claim', emoji: '🙋' }
     );
   const permissions = new StringSelectMenuBuilder()
     .setCustomId(`${PREFIX}:select:permissions:${channel.id}`)
@@ -51,7 +56,7 @@ function panelPayload(channel) {
   ] };
 }
 
-async function getOwnedChannel(interaction, channelId) {
+async function getOwnedChannel(interaction, channelId, allowClaim = false) {
   if (!interaction.guild || !channelId) return { error: 'This control can only be used inside a server.' };
   const channel = await interaction.guild.channels.fetch(channelId).catch(() => null);
   if (!channel || !channel.isVoiceBased()) return { error: 'This temporary voice channel no longer exists.' };
@@ -59,7 +64,7 @@ async function getOwnedChannel(interaction, channelId) {
   const info = config?.temporaryChannels?.[channelId];
   if (!info) return { error: 'This is not an active Join-to-Create temporary channel.' };
   const isStaff = interaction.memberPermissions?.has(PermissionFlagsBits.ManageChannels);
-  if (info.ownerId !== interaction.user.id && !isStaff) return { error: 'Only this voice channel’s owner can use these controls.' };
+  if (info.ownerId !== interaction.user.id && !isStaff && !allowClaim) return { error: 'Only this voice channel’s owner can use these controls.' };
   return { channel, config, info };
 }
 
@@ -73,6 +78,8 @@ function makeModal(channelId, action) {
     limit: ['Change User Limit', 'Enter a number from 0 to 99 (0 = unlimited)', '0-99', 2],
     status: ['Set Channel Status', 'Enter a short status for this voice channel', 'Status', 500],
     game: ['Set Game', 'Enter game name for channel name', 'Game name', 40],
+    bitrate: ['Change Voice Bitrate', 'Enter bitrate in kbps (8-384)', '64', 3],
+    region: ['Change Voice Region', 'Enter auto or a Discord voice region ID', 'auto', 32],
     permit: ['Permit Member', 'Enter a member mention or Discord ID', '@member or ID', 30],
     reject: ['Reject Member', 'Enter a member mention or Discord ID', '@member or ID', 30],
     invite: ['Invite Member', 'Enter a member mention or Discord ID', '@member or ID', 30],
@@ -168,7 +175,7 @@ export async function showMemberControlPanel(interaction) {
 export async function handleVoiceControlSelect(interaction) {
   const [, , , channelId] = interaction.customId.split(':');
   const action = interaction.values?.[0];
-  const result = await getOwnedChannel(interaction, channelId);
+  const result = await getOwnedChannel(interaction, channelId, action === 'claim');
   if (result.error) {
     await interaction.reply({ content: result.error, ephemeral: true });
     return;
@@ -188,6 +195,71 @@ export async function handleVoiceControlSelect(interaction) {
     }
     if (action === 'unghost') await channel.permissionOverwrites.edit(everyone, { ViewChannel: true }, { reason: 'Temporary channel owner made channel visible' });
     await interaction.reply({ content: `✅ ${({ lock: 'Channel locked.', unlock: 'Channel unlocked.', ghost: 'Channel hidden from @everyone.', unghost: 'Channel visible to @everyone.' })[action]}`, ephemeral: true });
+    return;
+  }
+  if (action === 'claim') {
+    if (interaction.member?.voice?.channelId !== channel.id) {
+      await interaction.reply({ content: 'Join this temporary voice channel before claiming it.', ephemeral: true });
+      return;
+    }
+    if (result.info.ownerId === interaction.user.id) {
+      await interaction.reply({ content: 'You already own this channel.', ephemeral: true });
+      return;
+    }
+    const currentOwner = await interaction.guild.members.fetch(result.info.ownerId).catch(() => null);
+    if (currentOwner?.voice?.channelId === channel.id) {
+      await interaction.reply({ content: 'The current owner is still in this voice channel. You can claim it after they leave.', ephemeral: true });
+      return;
+    }
+    result.info.ownerId = interaction.user.id;
+    await interaction.client.db.set(`guild:${interaction.guildId}:jointocreate`, result.config);
+    await channel.permissionOverwrites.edit(interaction.user.id, { ViewChannel: true, Connect: true, Speak: true, MoveMembers: true });
+    await interaction.reply({ content: '🙋 You are now the owner of this temporary voice channel.', ephemeral: true });
+    return;
+  }
+  if (action === 'nsfw') {
+    const nextNsfw = !channel.nsfw;
+    try {
+      await channel.edit({ nsfw: nextNsfw }, 'Temporary channel owner toggled NSFW');
+      await interaction.reply({ content: `🔞 NSFW is now **${nextNsfw ? 'ON' : 'OFF'}**.`, ephemeral: true });
+    } catch (error) {
+      await interaction.reply({ content: `I couldn't change the NSFW setting: ${error.message}`, ephemeral: true });
+    }
+    return;
+  }
+  if (action === 'text') {
+    const existing = result.info.textChannelId
+      ? await interaction.guild.channels.fetch(result.info.textChannelId).catch(() => null)
+      : null;
+    if (existing) {
+      await interaction.reply({ content: `This voice channel already has a linked text channel: <#${existing.id}>.`, ephemeral: true });
+      return;
+    }
+    try {
+      const overwrites = channel.permissionOverwrites.cache.map(overwrite => {
+        const canView = overwrite.allow.has(PermissionFlagsBits.ViewChannel);
+        const deniesView = overwrite.deny.has(PermissionFlagsBits.ViewChannel);
+        if (!canView && !deniesView) return null;
+        return {
+          id: overwrite.id,
+          allow: canView ? [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.SendMessages] : [],
+          deny: deniesView ? [PermissionFlagsBits.ViewChannel] : []
+        };
+      }).filter(Boolean);
+      const textChannel = await interaction.guild.channels.create({
+        name: `${channel.name}-chat`.toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').slice(0, 100),
+        type: ChannelType.GuildText,
+        parent: channel.parentId || undefined,
+        topic: `Temporary text chat for voice channel ${channel.id}. Deleted automatically when the voice channel closes.`,
+        permissionOverwrites: overwrites
+      });
+      await textChannel.permissionOverwrites.edit(result.info.ownerId, { ViewChannel: true, SendMessages: true, ReadMessageHistory: true });
+      result.info.textChannelId = textChannel.id;
+      await interaction.client.db.set(`guild:${interaction.guildId}:jointocreate`, result.config);
+      await interaction.reply({ content: `💬 Linked text channel created: <#${textChannel.id}>. It will be deleted when the voice channel closes.`, ephemeral: true });
+    } catch (error) {
+      await interaction.reply({ content: `I couldn't create the linked text channel: ${error.message}`, ephemeral: true });
+    }
     return;
   }
   if (action === 'lfm') {
@@ -220,7 +292,7 @@ export async function handleVoiceControlSelect(interaction) {
     });
     return;
   }
-  if (['name', 'limit', 'status', 'game', 'permit', 'reject', 'invite', 'transfer'].includes(action)) {
+  if (['name', 'limit', 'status', 'game', 'bitrate', 'region', 'permit', 'reject', 'invite', 'transfer'].includes(action)) {
     await interaction.showModal(makeModal(channelId, action));
     return;
   }
@@ -338,6 +410,31 @@ export async function handleVoiceControlModal(interaction) {
     const clean = channel.name.replace(/^🎮\s*[^|•]+\s*[|•]\s*/u, '');
     await channel.setName(`🎮 ${value.slice(0, 35)} • ${clean}`.slice(0, 100), 'Temporary channel game updated');
     await interaction.reply({ content: '🎮 Game display updated in the channel name.', ephemeral: true });
+    return;
+  }
+  if (action === 'bitrate') {
+    const kbps = Number(value);
+    const maxKbps = Math.floor(Math.min(Number(interaction.guild.maximumBitrate) || 384000, 384000) / 1000);
+    if (!Number.isInteger(kbps) || kbps < 8 || kbps > maxKbps) {
+      await interaction.reply({ content: `Enter a whole number from **8 to ${maxKbps} kbps** for this server.`, ephemeral: true });
+      return;
+    }
+    try {
+      await channel.setBitrate(kbps * 1000, 'Temporary channel owner changed bitrate');
+      await interaction.reply({ content: `📶 Voice bitrate set to **${kbps} kbps**.`, ephemeral: true });
+    } catch (error) {
+      await interaction.reply({ content: `Discord couldn't apply that bitrate: ${error.message}`, ephemeral: true });
+    }
+    return;
+  }
+  if (action === 'region') {
+    const region = value.toLowerCase();
+    try {
+      await channel.setRTCRegion(region === 'auto' ? null : region, 'Temporary channel owner changed voice region');
+      await interaction.reply({ content: `🌐 Voice region set to **${region === 'auto' ? 'Automatic' : region}**.`, ephemeral: true });
+    } catch (error) {
+      await interaction.reply({ content: 'Discord could not apply that region. Enter **auto** or a supported Discord voice region ID.', ephemeral: true });
+    }
     return;
   }
   const id = targetId(value);
