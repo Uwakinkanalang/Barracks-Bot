@@ -371,10 +371,6 @@ export default {
             }
           }
         } else if (interaction.isButton()) {
-          if (interaction.customId.startsWith('jtcctl:')) {
-            await interaction.reply({ content: 'This control action is not supported.', ephemeral: true });
-            return;
-          }
           if (interaction.customId.startsWith('bingo:')) {
             const { handleBingoButton } = await import('../services/barracksBingoService.js');
             await handleBingoButton(interaction, client);
