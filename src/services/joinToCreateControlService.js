@@ -12,7 +12,7 @@ function panelPayload(channel) {
     .setDescription(`Manage **${channel.name}** using the menus below. Only the channel owner can make changes.\n\n**Channel Settings**\n✏️ Name • 👥 Limit • 💬 Status • 🎮 Game • 🔎 LFM\n\n**Permissions**\n🔒 Lock • 🔓 Unlock • ✅ Permit • ⛔ Reject • ✉️ Invite • 👻 Ghost • 👁️ Unghost • 👑 Transfer`)
     .setFooter({ text: 'Barracks Join-to-Create • Your channel, your rules' });
   const settings = new StringSelectMenuBuilder()
-    .setCustomId(`${PREFIX}:select:${channel.id}`)
+    .setCustomId(`${PREFIX}:select:settings:${channel.id}`)
     .setPlaceholder('⚙️ Change channel settings')
     .addOptions(
       { label: 'Change Name', value: 'name', emoji: '✏️' },
@@ -22,7 +22,7 @@ function panelPayload(channel) {
       { label: 'Toggle LFM', value: 'lfm', emoji: '🔎' }
     );
   const permissions = new StringSelectMenuBuilder()
-    .setCustomId(`${PREFIX}:select:${channel.id}`)
+    .setCustomId(`${PREFIX}:select:permissions:${channel.id}`)
     .setPlaceholder('🔐 Change channel permissions')
     .addOptions(
       { label: 'Lock Channel', value: 'lock', emoji: '🔒' },
@@ -100,7 +100,7 @@ export async function showMemberControlPanel(interaction) {
 }
 
 export async function handleVoiceControlSelect(interaction) {
-  const [, , channelId] = interaction.customId.split(':');
+  const [, , , channelId] = interaction.customId.split(':');
   const action = interaction.values?.[0];
   const result = await getOwnedChannel(interaction, channelId);
   if (result.error) {
