@@ -204,7 +204,7 @@ async function sendVoicePatrolProgress(message, client, targetUser = message.aut
     .setColor(isOnPatrol ? 0x2ECC71 : 0x7F8C8D)
     .setTitle('🎖️ DAILY QUEST • VOICE PATROL')
     .setDescription(
-      'Earn **₱30,000 bCash** for every **4 hours** of voice patrol.\n\n' +
+      'Earn **₱20,000 bCash** for every **4 hours** of voice patrol.\n\n' +
       `**MISSION PROGRESS** • ${percent}%\n` +
       `[${bar}]\n` +
       `⏱️ **${formatDuration(progress)} / 4h 00m**\n\n` +
@@ -213,7 +213,7 @@ async function sendVoicePatrolProgress(message, client, targetUser = message.aut
     .addFields(
       { name: '📡 PATROL STATUS', value: channelStatus, inline: false },
       { name: '⏳ Time Remaining', value: `**${remaining}**`, inline: true },
-      { name: '💰 Mission Reward', value: '**₱30,000 bCash**', inline: true },
+      { name: '💰 Mission Reward', value: '**₱20,000 bCash**', inline: true },
       { name: '🏅 Rewards Earned Today', value: `**${status.rewardsToday || 0}**`, inline: true },
     )
     .setAuthor({ name: `${targetMember?.displayName || targetUser.username}'s Voice Patrol`, iconURL: targetUser.displayAvatarURL({ size: 128 }) })
