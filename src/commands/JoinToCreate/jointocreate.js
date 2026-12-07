@@ -4,6 +4,7 @@ import { successEmbed, warningEmbed } from '../../utils/embeds.js';
 import { logger } from '../../utils/logger.js';
 import { TitanBotError, ErrorTypes, replyUserError } from '../../utils/errorHandler.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
+import { showMemberControlPanel } from '../../services/joinToCreateControlService.js';
 import {
     initializeJoinToCreate,
     getChannelConfiguration,
@@ -68,7 +69,7 @@ export default {
                         .setRequired(true)
                         .addChannelTypes(ChannelType.GuildVoice)
                 )
-        ),
+        )
         .addSubcommand((subcommand) =>
             subcommand
                 .setName("config")
