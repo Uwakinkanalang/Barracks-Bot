@@ -623,6 +623,27 @@ export default {
               await interaction.reply({ content: 'This panel is for the Clan Leader and Vice Clan Leader of an approved clan only.', flags: MessageFlags.Ephemeral });
               return;
             }
+            if (action === 'transfer') {
+              if (String(clan.leaderId) !== interaction.user.id) {
+                await interaction.reply({ content: 'Only the current Clan Leader can transfer leadership.', flags: MessageFlags.Ephemeral });
+                return;
+              }
+              const eligibleIds = (Array.isArray(clan.memberIds) ? clan.memberIds : []).map(String)
+                .filter(id => id !== interaction.user.id && id !== String(clan.viceLeaderId || ''));
+              const { ActionRowBuilder, StringSelectMenuBuilder } = await import('discord.js');
+              const options = [];
+              for (const id of eligibleIds.slice(0, 25)) {
+                const target = await interaction.guild.members.fetch(id).catch(() => null);
+                if (target && !target.user.bot) options.push({ label: (target.displayName || target.user.username).slice(0, 100), value: id, description: 'Become the new Clan Leader' });
+              }
+              if (!options.length) {
+                await interaction.reply({ content: 'There are no eligible regular clan members available. Add a member before transferring leadership.', flags: MessageFlags.Ephemeral });
+                return;
+              }
+              const menu = new StringSelectMenuBuilder().setCustomId('clan:leader:transfer:select').setPlaceholder('Select the new Clan Leader').addOptions(options);
+              await interaction.reply({ content: '👑 **Transfer Clan Leadership**\nChoose a regular clan member. You will become a regular member after the transfer, not Vice Clan Leader.', components: [new ActionRowBuilder().addComponents(menu)], flags: MessageFlags.Ephemeral });
+              return;
+            }
             const { EmbedBuilder } = await import('discord.js');
             const color = /^#?[0-9a-fA-F]{6}$/.test(String(clan.roleHex || '')) ? Number.parseInt(String(clan.roleHex).replace('#', ''), 16) : 0xD4A017;
             let embed;
@@ -1100,8 +1121,8 @@ export default {
               await interaction.reply({ content: 'You are not currently a member of an approved clan.', flags: MessageFlags.Ephemeral });
               return;
             }
-            if (clan.leaderId === interaction.user.id) {
-              await interaction.reply({ content: 'You are the Clan Leader. Transfer leadership or remove your clan using **/clan delete** before leaving.', flags: MessageFlags.Ephemeral });
+            if (clan.leaderId === interaction.user.id && !clan.viceLeaderId) {
+              await interaction.reply({ content: 'Your clan has no Vice Clan Leader. Assign a Vice Leader or contact staff for help before leaving; your clan will remain registered.', flags: MessageFlags.Ephemeral });
               return;
             }
             const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } = await import('discord.js');
@@ -1132,9 +1153,10 @@ export default {
               const clans = await interaction.client.db.get(storageKey, []);
               const clanList = Array.isArray(clans) ? clans : [];
               const memberships = clanList.filter(entry => entry.status === 'approved' &&
-                entry.leaderId !== interaction.user.id &&
-                (String(entry.viceLeaderId || '') === interaction.user.id ||
-                  (Array.isArray(entry.memberIds) && entry.memberIds.map(String).includes(interaction.user.id))));
+                (String(entry.leaderId || '') === interaction.user.id
+                  ? Boolean(entry.viceLeaderId)
+                  : (String(entry.viceLeaderId || '') === interaction.user.id ||
+                    (Array.isArray(entry.memberIds) && entry.memberIds.map(String).includes(interaction.user.id))));
               if (!memberships.length) {
                 await interaction.update({ content: 'You are no longer listed as a member of an approved clan.', embeds: [], components: [] });
                 return;
@@ -1156,8 +1178,15 @@ export default {
                 return;
               }
               for (const clan of memberships) {
-                clan.memberIds = (Array.isArray(clan.memberIds) ? clan.memberIds : []).filter(id => String(id) !== interaction.user.id);
-                if (String(clan.viceLeaderId || '') === interaction.user.id) clan.viceLeaderId = null;
+                if (String(clan.leaderId || '') === interaction.user.id) {
+                  const promotedId = String(clan.viceLeaderId);
+                  clan.leaderId = promotedId;
+                  clan.viceLeaderId = null;
+                  clan.memberIds = (Array.isArray(clan.memberIds) ? clan.memberIds : []).filter(id => String(id) !== promotedId && String(id) !== interaction.user.id);
+                } else {
+                  clan.memberIds = (Array.isArray(clan.memberIds) ? clan.memberIds : []).filter(id => String(id) !== interaction.user.id);
+                  if (String(clan.viceLeaderId || '') === interaction.user.id) clan.viceLeaderId = null;
+                }
               }
               await interaction.client.db.set(storageKey, clanList);
               await applyHighestPriorityAutoNick(member).catch(error => {
@@ -1740,6 +1769,35 @@ export default {
           if (interaction.customId.startsWith('clanvoice:')) {
             const { handleClanVoiceSelect } = await import('../services/clanVoiceControlService.js');
             await handleClanVoiceSelect(interaction);
+            return;
+          }
+          if (interaction.customId === 'clan:leader:transfer:select') {
+            const storageKey = `guild:${interaction.guildId}:clans`;
+            const clans = await interaction.client.db.get(storageKey, []);
+            const clanList = Array.isArray(clans) ? clans : [];
+            const clan = clanList.find(entry => entry.status === 'approved' && String(entry.leaderId || '') === interaction.user.id);
+            const targetId = String(interaction.values[0] || '');
+            if (!clan) {
+              await interaction.reply({ content: 'Only the current Clan Leader can complete this transfer.', flags: MessageFlags.Ephemeral });
+              return;
+            }
+            const members = (Array.isArray(clan.memberIds) ? clan.memberIds : []).map(String);
+            if (!members.includes(targetId) || targetId === interaction.user.id || targetId === String(clan.viceLeaderId || '')) {
+              await interaction.reply({ content: 'That member is no longer eligible. Reopen the Leader Panel and try again.', flags: MessageFlags.Ephemeral });
+              return;
+            }
+            const target = await interaction.guild.members.fetch(targetId).catch(() => null);
+            if (!target || target.user.bot) {
+              await interaction.reply({ content: 'The selected member is no longer available in this server.', flags: MessageFlags.Ephemeral });
+              return;
+            }
+            const formerLeaderId = interaction.user.id;
+            clan.memberIds = members.filter(id => id !== targetId);
+            if (!clan.memberIds.includes(formerLeaderId)) clan.memberIds.push(formerLeaderId);
+            clan.leaderId = targetId;
+            // The former leader becomes a regular member; the Vice Leader remains unchanged.
+            await interaction.client.db.set(storageKey, clanList);
+            await interaction.update({ content: `👑 Leadership of **${clan.name} [${clan.tag}]** has been transferred to <@${targetId}>. <@${formerLeaderId}> is now a regular clan member.`, components: [], embeds: [], allowedMentions: { users: [targetId, formerLeaderId] } });
             return;
           }
           if (interaction.customId.startsWith('jtcctl:select:')) {
