@@ -22,7 +22,7 @@ function panelPayload(channel, notice = null) {
     .setTitle('🎛️ Barracks • Voice Channel Controls')
      .setDescription(`Manage **${channel.name}** using the menus below.\n\n**Channel Settings**\n✏️ Name • 👥 Limit • 💬 Status • 🎮 Game • 🔎 LFM • 📶 Bitrate • 🌐 Region • 💬 Text • 🔞 NSFW\n\n**Ownership**\n👑 Transfer • 🙋 Claim\n\n**Permissions**\n🔒 Lock • 🔓 Unlock • ✅ Permit • ⛔ Reject • ✉️ Invite • 👻 Ghost • 👁️ Unghost`)
     .setFooter({ text: 'Barracks Join-to-Create • Your channel, your rules' });
-  if (notice) embed.setDescription(`${embed.data.description || ''}\\n\\n${notice}`);
+  if (notice) embed.setDescription(`${embed.data.description || ''}\n\n${notice}`);
   const settings = new StringSelectMenuBuilder()
     .setCustomId(`${PREFIX}:select:settings:${channel.id}`)
     .setPlaceholder('⚙️ Change channel settings')
@@ -187,7 +187,7 @@ export async function handleVoiceControlSelect(interaction) {
   const action = interaction.values?.[0];
   const result = await getOwnedChannel(interaction, channelId, action === 'claim');
   if (result.error) {
-    await reply({ content: result.error, ephemeral: true });
+    await interaction.reply({ content: result.error, ephemeral: true });
     return;
   }
   const { channel } = result;
@@ -323,7 +323,7 @@ export async function handleVoiceControlModal(interaction) {
   const [, , action, channelId] = interaction.customId.split(':');
   const result = await getOwnedChannel(interaction, channelId);
   if (result.error) {
-    await reply({ content: result.error, ephemeral: true });
+    await interaction.reply({ content: result.error, ephemeral: true });
     return;
   }
   const { channel, config, info } = result;
