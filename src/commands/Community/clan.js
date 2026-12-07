@@ -155,16 +155,16 @@ export default {
       }
       const panelEmbed = new EmbedBuilder()
         .setColor(0xD4A017)
-        .setTitle('👑 BARRACKS • CLAN LEADER PANEL V2')
-        .setDescription('Your command post for managing an approved clan. The Clan Leader and Vice Clan Leader can manage members and requests; only the current Clan Leader can transfer leadership.')
+        .setTitle('👑 BARRACKS • CLAN LEADERSHIP')
+        .setDescription('Manage your clan members, requests, details, and leadership.')
         .addFields(
-          { name: '👥 Members', value: 'View your clan roster.', inline: true },
-          { name: '📨 Requests', value: 'Review pending applications.', inline: true },
-          { name: '⚙️ Clan Details', value: 'View clan information and rules.', inline: true },
-          { name: '👑 Leadership', value: 'Transfer leadership to a regular clan member.', inline: true },
-          { name: '➖ Member Management', value: 'Remove a regular clan member.', inline: true },
+          { name: '👥 Members', value: 'View your clan members.', inline: true },
+          { name: '📨 Requests', value: 'Approve or decline applicants.', inline: true },
+          { name: '⚙️ Clan Details', value: 'View clan information.', inline: true },
+          { name: '👑 Leadership', value: 'Choose the next Clan Leader.', inline: true },
+          { name: '➖ Member Management', value: 'Remove a clan member.', inline: true },
         )
-        .setFooter({ text: 'Barracks • Clan Leadership V2' });
+        .setFooter({ text: 'Barracks Clan' });
       const row = new ActionRowBuilder().addComponents(
         new ButtonBuilder().setCustomId('clan:leader:members').setLabel('Members').setEmoji('👥').setStyle(ButtonStyle.Primary),
         new ButtonBuilder().setCustomId('clan:leader:requests').setLabel('Requests').setEmoji('📨').setStyle(ButtonStyle.Primary),
