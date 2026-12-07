@@ -40,9 +40,8 @@ export default {
     const panel = new ContainerBuilder()
       .setAccentColor(0xD4A017)
       .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent('# 🛡️ BARRACKS • CLAN MEMBER PANEL'),
+        new TextDisplayBuilder().setContent('# 🛡️ CLAN MEMBER PANEL'),
         new TextDisplayBuilder().setContent('Your squad information hub. Members of an approved clan can check their clan details, roster, rules, or leave their clan.'),
-        new TextDisplayBuilder().setContent('🏰 **Clan Details** — View your clan information.\\n👥 **Clan Members** — See who is in your squad.\\n📜 **Clan Rules** — Review the rules of your squad.')
       )
       .addActionRowComponents(
         new ActionRowBuilder().addComponents(
