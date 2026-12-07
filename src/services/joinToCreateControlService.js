@@ -17,9 +17,10 @@ function canSetVoiceStatus(member) {
   return member?.roles?.cache?.some(role => VOICE_STATUS_ALLOWED_ROLE_IDS.has(role.id)) ?? false;
 }
 
-function panelPayload(channel, notice = null) {
+function panelPayload(channel, notice = null, shared = false) {
+  const controlChannelId = shared ? 'shared' : channel.id;
   const settings = new StringSelectMenuBuilder()
-    .setCustomId(`${PREFIX}:select:settings:${channel.id}`)
+    .setCustomId(`${PREFIX}:select:settings:${controlChannelId}`)
     .setPlaceholder('⚙️ Change channel settings')
     .addOptions(
       { label: 'Change Name', value: 'name', emoji: '✏️' },
@@ -34,7 +35,7 @@ function panelPayload(channel, notice = null) {
       { label: 'Claim Ownership', value: 'claim', emoji: '🙋' }
     );
   const permissions = new StringSelectMenuBuilder()
-    .setCustomId(`${PREFIX}:select:permissions:${channel.id}`)
+    .setCustomId(`${PREFIX}:select:permissions:${controlChannelId}`)
     .setPlaceholder('🔐 Change channel permissions')
     .addOptions(
       { label: 'Lock Channel', value: 'lock', emoji: '🔒' },
@@ -82,7 +83,13 @@ function panelPayload(channel, notice = null) {
   return { components: [container], flags: MessageFlags.IsComponentsV2 };
 }
 
-async function returnToControlPanel(interaction, channel, notice) {
+async function returnToControlPanel(interaction, channel, notice, shared = false) {
+  if (shared) {
+    const content = notice || '✅ Setting updated.';
+    if (interaction.isModalSubmit?.()) await interaction.reply({ content, ephemeral: true, allowedMentions: { parse: [] } });
+    else { await interaction.deferUpdate(); await interaction.followUp({ content, ephemeral: true, allowedMentions: { parse: [] } }); }
+    return;
+  }
   // Reset the select menus to their placeholders on the existing panel.
   // Then send the confirmation separately as an ephemeral follow-up.
   const payload = { ...panelPayload(channel), allowedMentions: { parse: [] } };
@@ -118,11 +125,18 @@ async function getOwnedChannel(interaction, channelId, allowClaim = false) {
   return { channel, config, info };
 }
 
+async function resolveControlChannel(interaction, encodedChannelId, allowClaim = false, shared = false) {
+  const channelId = shared ? interaction.member?.voice?.channelId : encodedChannelId;
+  if (shared && !channelId) return { error: 'Join your temporary voice channel before using this shared control panel.' };
+  if (shared && interaction.member?.voice?.channelId !== channelId) return { error: 'You must remain in the temporary voice channel you are managing.' };
+  return getOwnedChannel(interaction, channelId, allowClaim);
+}
+
 function targetId(raw) {
   return String(raw || '').trim().match(/^(?:<@!?)?(\d{17,20})>?$/)?.[1] || null;
 }
 
-function makeModal(channelId, action) {
+function makeModal(channelId, action, shared = false) {
   const labels = {
     name: ['Change Channel Name', 'Enter the new channel name', 'New name', 100],
     limit: ['Change User Limit', 'Enter a number from 0 to 99 (0 = unlimited)', '0-99', 2],
@@ -136,7 +150,7 @@ function makeModal(channelId, action) {
     transfer: ['Transfer Ownership', 'Enter the new owner mention or Discord ID', '@member or ID', 30]
   };
   const [title, label, placeholder, maxLength] = labels[action];
-  const modal = new ModalBuilder().setCustomId(`${PREFIX}:modal:${action}:${channelId}`).setTitle(title);
+  const modal = new ModalBuilder().setCustomId(`${PREFIX}:modal:${action}:${channelId}${shared ? ':shared' : ''}`).setTitle(title);
   const input = new TextInputBuilder().setCustomId('value').setLabel(label).setPlaceholder(placeholder)
     .setStyle(TextInputStyle.Short).setRequired(action !== 'game').setMaxLength(maxLength);
   if (action === 'game') input.setPlaceholder('Enter a game name, or leave blank to remove it');
@@ -144,9 +158,9 @@ function makeModal(channelId, action) {
   return modal;
 }
 
-function makeLfmModal(channelId) {
+function makeLfmModal(channelId, shared = false) {
   const modal = new ModalBuilder()
-    .setCustomId(`${PREFIX}:modal:lfm:${channelId}`)
+    .setCustomId(`${PREFIX}:modal:lfm:${channelId}${shared ? ':shared' : ''}`)
     .setTitle('Create Looking for Members Post');
   const game = new TextInputBuilder().setCustomId('game').setLabel('Looking For?').setPlaceholder('What are you looking for?')
     .setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(50);
@@ -210,32 +224,30 @@ export async function postTemporaryVoiceControlPanel(client, channel) {
 }
 
 export async function showMemberControlPanel(interaction) {
-  const current = interaction.member?.voice?.channel;
-  if (!current) {
-    await interaction.reply({ content: 'Join your temporary voice channel first, then run `/jointocreate config`.', ephemeral: true });
+  if (!interaction.channel?.isTextBased?.()) {
+    await interaction.reply({ content: 'Run `/jointocreate config` in a text channel where the public control panel should be posted.', ephemeral: true });
     return;
   }
-  const result = await getOwnedChannel(interaction, current.id);
-  if (result.error) {
-    await interaction.reply({ content: result.error, ephemeral: true });
-    return;
-  }
+  // One public panel is shared by members; each interaction resolves the
+  // member's current temporary voice channel independently.
   await interaction.reply({
-    ...panelPayload(result.channel),
-    flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral
+    ...panelPayload(null, null, true),
+    flags: MessageFlags.IsComponentsV2
   });
 }
 
 export async function handleVoiceControlSelect(interaction) {
-  const [, , , channelId] = interaction.customId.split(':');
+  const [, , , encodedChannelId] = interaction.customId.split(':');
+  const shared = encodedChannelId === 'shared';
   const action = interaction.values?.[0];
-  const result = await getOwnedChannel(interaction, channelId, action === 'claim');
+  const result = await resolveControlChannel(interaction, encodedChannelId, action === 'claim', shared);
+  const channelId = result.channel?.id || encodedChannelId;
   if (result.error) {
     await interaction.reply({ content: result.error, ephemeral: true });
     return;
   }
   const { channel } = result;
-  const reply = async ({ content }) => returnToControlPanel(interaction, channel, content);
+  const reply = async ({ content }) => returnToControlPanel(interaction, channel, content, shared);
   if (action === 'status' && !canSetVoiceStatus(interaction.member)) {
     await reply({ content: '🔒 Set Channel Status is available only to **Server Boosters**, **VIP**, or **🔫 Major**.', ephemeral: true });
     return;
@@ -332,7 +344,7 @@ export async function handleVoiceControlSelect(interaction) {
         delete result.info.lfmMessageId;
         await interaction.client.db.set(`guild:${interaction.guildId}:jointocreate`, result.config);
       }
-      await interaction.showModal(makeLfmModal(channelId));
+      await interaction.showModal(makeLfmModal(channelId, shared));
       return;
     }
 
@@ -349,9 +361,9 @@ export async function handleVoiceControlSelect(interaction) {
     return;
   }
   if (action === 'permit') {
-    await interaction.update(panelPayload(channel));
+    if (shared) await interaction.deferUpdate(); else await interaction.update(panelPayload(channel));
     const targetSelect = new MentionableSelectMenuBuilder()
-      .setCustomId(`${PREFIX}:target:permit:${channelId}`)
+      .setCustomId(`${PREFIX}:target:permit:${channelId}${shared ? ':shared' : ''}`)
       .setPlaceholder('Choose a Server Member or Role')
       .setMinValues(1)
       .setMaxValues(1);
@@ -363,9 +375,9 @@ export async function handleVoiceControlSelect(interaction) {
     return;
   }
   if (['invite', 'reject'].includes(action)) {
-    await interaction.update(panelPayload(channel));
+    if (shared) await interaction.deferUpdate(); else await interaction.update(panelPayload(channel));
     const targetSelect = new MentionableSelectMenuBuilder()
-      .setCustomId(`${PREFIX}:target:${action}:${channelId}`)
+      .setCustomId(`${PREFIX}:target:${action}:${channelId}${shared ? ':shared' : ''}`)
       .setPlaceholder('Choose a Server Member or Role')
       .setMinValues(1)
       .setMaxValues(1);
@@ -381,9 +393,9 @@ export async function handleVoiceControlSelect(interaction) {
     return;
   }
   if (action === 'transfer') {
-    await interaction.update(panelPayload(channel));
+    if (shared) await interaction.deferUpdate(); else await interaction.update(panelPayload(channel));
     const memberSelect = new UserSelectMenuBuilder()
-      .setCustomId(`${PREFIX}:target:${action}:${channelId}`)
+      .setCustomId(`${PREFIX}:target:${action}:${channelId}${shared ? ':shared' : ''}`)
       .setPlaceholder('Choose a Server Member')
       .setMinValues(1)
       .setMaxValues(1);
@@ -404,16 +416,17 @@ export async function handleVoiceControlSelect(interaction) {
     }
   }
   if (['name', 'limit', 'status', 'game', 'bitrate', 'region', 'permit', 'reject', 'invite', 'transfer'].includes(action)) {
-    await interaction.showModal(makeModal(channelId, action));
+    await interaction.showModal(makeModal(channelId, action, shared));
     return;
   }
   await reply({ content: 'Unknown voice-channel control.', ephemeral: true });
 }
 
 export async function handleVoiceControlTargetSelect(interaction) {
-  const [, , action, channelId] = interaction.customId.split(':');
+  const [, , action, channelId, mode] = interaction.customId.split(':');
+  const shared = mode === 'shared';
   if (!['permit', 'invite', 'reject', 'transfer'].includes(action)) return;
-  const result = await getOwnedChannel(interaction, channelId);
+  const result = await resolveControlChannel(interaction, channelId, false, shared);
   if (result.error) {
     await interaction.update({ content: result.error, components: [] });
     return;
@@ -505,14 +518,15 @@ async function saveOwnerPreference(interaction, config, updates) {
 }
 
 export async function handleVoiceControlModal(interaction) {
-  const [, , action, channelId] = interaction.customId.split(':');
-  const result = await getOwnedChannel(interaction, channelId);
+  const [, , action, channelId, mode] = interaction.customId.split(':');
+  const shared = mode === 'shared';
+  const result = await resolveControlChannel(interaction, channelId, false, shared);
   if (result.error) {
     await interaction.reply({ content: result.error, ephemeral: true });
     return;
   }
   const { channel, config, info } = result;
-  const reply = async ({ content }) => returnToControlPanel(interaction, channel, content);
+  const reply = async ({ content }) => returnToControlPanel(interaction, channel, content, shared);
   if (action === 'status' && !canSetVoiceStatus(interaction.member)) {
     await reply({ content: '🔒 Set Channel Status is available only to **Server Boosters**, **VIP**, or **🔫 Major**.', ephemeral: true });
     return;
