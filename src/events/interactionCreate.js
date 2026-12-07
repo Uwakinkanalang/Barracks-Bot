@@ -371,6 +371,11 @@ export default {
             }
           }
         } else if (interaction.isButton()) {
+          if (interaction.customId.startsWith('clanvoice:reset:')) {
+            const { handleClanVoiceReset } = await import('../services/clanVoiceControlService.js');
+            await handleClanVoiceReset(interaction);
+            return;
+          }
           if (interaction.customId.startsWith('bingo:')) {
             const { handleBingoButton } = await import('../services/barracksBingoService.js');
             await handleBingoButton(interaction, client);
@@ -1721,12 +1726,22 @@ export default {
             }, interactionTraceContext));
           }
         } else if (interaction.isMentionableSelectMenu() || interaction.isUserSelectMenu()) {
+          if (interaction.customId.startsWith('clanvoice:target:')) {
+            const { handleClanVoiceTarget } = await import('../services/clanVoiceControlService.js');
+            await handleClanVoiceTarget(interaction);
+            return;
+          }
           if (interaction.customId.startsWith('jtcctl:target:')) {
             const { handleVoiceControlTargetSelect } = await import('../services/joinToCreateControlService.js');
             await handleVoiceControlTargetSelect(interaction);
             return;
           }
         } else if (interaction.isStringSelectMenu()) {
+          if (interaction.customId.startsWith('clanvoice:')) {
+            const { handleClanVoiceSelect } = await import('../services/clanVoiceControlService.js');
+            await handleClanVoiceSelect(interaction);
+            return;
+          }
           if (interaction.customId.startsWith('jtcctl:select:')) {
             const { handleVoiceControlSelect } = await import('../services/joinToCreateControlService.js');
             await handleVoiceControlSelect(interaction);
@@ -1845,6 +1860,11 @@ export default {
             }, interactionTraceContext));
           }
         } else if (interaction.isModalSubmit()) {
+          if (interaction.customId.startsWith('clanvoice:modal:')) {
+            const { handleClanVoiceModal } = await import('../services/clanVoiceControlService.js');
+            await handleClanVoiceModal(interaction);
+            return;
+          }
           if (interaction.customId.startsWith('jtcctl:modal:')) {
             const { handleVoiceControlModal } = await import('../services/joinToCreateControlService.js');
             await handleVoiceControlModal(interaction);
