@@ -438,7 +438,11 @@ userLimit: userLimit === 0 ? undefined : userLimit,
                         },
                         {
                             id: guild.id,
-                            allow: ['Connect', 'Speak']
+                            allow: ['Connect', 'Speak', 'ViewChannel', 'ReadMessageHistory']
+                        },
+                        {
+                            id: client.user.id,
+                            allow: ['ViewChannel', 'SendMessages', 'ReadMessageHistory', 'Connect']
                         }
                     ]
                 });
