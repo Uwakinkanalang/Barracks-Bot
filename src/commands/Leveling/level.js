@@ -1,4 +1,4 @@
-import { SlashCommandBuilder, EmbedBuilder, MessageFlags } from 'discord.js';
+import { SlashCommandBuilder, MessageFlags, ContainerBuilder, SectionBuilder, TextDisplayBuilder, ThumbnailBuilder, SeparatorBuilder, SeparatorSpacingSize } from 'discord.js';
 import { getLevelingConfig, getUserLevelData, getXpForLevel, getLeaderboard } from '../../services/leveling/leveling.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 
@@ -72,59 +72,69 @@ export default {
     if (!hasServerTag && !hasBoosterBoost) xpBoostLines.push('No active boosts • Base XP: **x1.0**');
     if (hasServerTag && hasBoosterBoost) xpBoostLines.push('✨ **Combined Boost: x2.0** (+100%)');
     const displayName = targetUser.globalName || targetUser.username;
+    const avatarUrl = targetUser.displayAvatarURL({ size: 256 });
 
-    const description = [
-      `**LEVEL ${data.level}**  •  ${currentRankText}`,
-      '',
-      `**XP PROGRESS**  ·  **${progress}%**`,
-      `\`${progressBar}\``,
-      `**${currentXp.toLocaleString('en-US')} / ${xpNeeded.toLocaleString('en-US')} XP**`,
-    ].join('\n');
-
-    const embed = new EmbedBuilder()
-      .setColor('#3B82F6')
-      .setAuthor({
-        name: `${displayName} • Barracks Level Profile`,
-        iconURL: targetUser.displayAvatarURL({ size: 128 }),
-      })
-      .setThumbnail(targetUser.displayAvatarURL({ size: 256 }))
-      .setDescription(description)
-      .addFields(
-        {
-          name: 'Total XP',
-          value: `**${totalXp.toLocaleString('en-US')}**`,
-          inline: true,
-        },
-        {
-          name: 'Leaderboard',
-          value: `**${leaderboardRank > 0 ? `#${leaderboardRank}` : 'Unranked'}**`,
-          inline: true,
-        },
-        {
-          name: '⚡ XP BOOST',
-          value: [
-            `**Multiplier: x${xpMultiplier.toFixed(1)}**`,
-            ...xpBoostLines.filter((line) => !line.includes('Combined Boost')).map((line) =>
-              line.replace('🏷️ **Server Tag: x1.5** (+50%)', '🏷️ Server Tag (+50%)')
-                .replace('🚀 **Booster Boost: x1.5** (+50%)', '🚀 Booster (+50%)')
-                .replace('No active boosts • Base XP: **x1.0**', 'No active boosts')
-            ),
-          ].join('\n'),
-          inline: false,
-        },
-        {
-          name: '🎁 Next Rank Reward',
-          value: nextReward
-            ? `<@&${nextReward.roleId}>  ·  **Level ${nextReward.level}**`
-            : 'No further rank rewards configured.',
-          inline: false,
-        },
+    const container = new ContainerBuilder()
+      .setAccentColor(0x3B82F6)
+      .addSectionComponents(
+        new SectionBuilder()
+          .addTextDisplayComponents(
+            new TextDisplayBuilder().setContent(
+              `# ${displayName}\n**BARRACKS • LEVEL PROFILE**\n\n**Level ${data.level}**  ·  ${currentRankText}`
+            )
+          )
+          .setThumbnailAccessory(
+            new ThumbnailBuilder().setURL(avatarUrl).setDescription(`${displayName}'s avatar`)
+          )
       )
-      .setFooter({ text: 'BARRACKS • Keep chatting and joining voice to earn XP' })
-      .setTimestamp();
+      .addSeparatorComponents(
+        new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true)
+      )
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(
+          `### ⚡ XP PROGRESS  ·  ${progress}%\n${progressBar}\n**${currentXp.toLocaleString('en-US')} / ${xpNeeded.toLocaleString('en-US')} XP**`
+        )
+      )
+      .addSeparatorComponents(
+        new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true)
+      )
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(
+          `### 📊 STATS\n**Total XP**  ${totalXp.toLocaleString('en-US')}\n**Leaderboard**  ${leaderboardRank > 0 ? `#${leaderboardRank}` : 'Unranked'}`
+        )
+      )
+      .addSeparatorComponents(
+        new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true)
+      )
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(
+          `### ⚡ XP BOOST\n**Multiplier: x${xpMultiplier.toFixed(1)}**\n${xpBoostLines.filter((line) => !line.includes('Combined Boost')).map((line) =>
+            line.replace('🏷️ **Server Tag: x1.5** (+50%)', '🏷️ Server Tag (+50%)')
+              .replace('🚀 **Booster Boost: x1.5** (+50%)', '🚀 Booster (+50%)')
+              .replace('No active boosts • Base XP: **x1.0**', 'No active boosts')
+          ).join('\n')}`
+        )
+      )
+      .addSeparatorComponents(
+        new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(true)
+      )
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(
+          `### 🎁 NEXT RANK REWARD\n${nextReward ? `<@&${nextReward.roleId}>  ·  **Level ${nextReward.level}**` : 'No further rank rewards configured.'}`
+        )
+      )
+      .addSeparatorComponents(
+        new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small).setDivider(false)
+      )
+      .addTextDisplayComponents(
+        new TextDisplayBuilder().setContent(
+          '-# BARRACKS • Keep chatting and joining voice to earn XP'
+        )
+      );
 
     return InteractionHelper.safeEditReply(interaction, {
-      embeds: [embed],
+      components: [container],
+      flags: MessageFlags.IsComponentsV2,
     });
   },
 };
