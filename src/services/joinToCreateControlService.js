@@ -185,9 +185,24 @@ export async function handleVoiceControlModal(interaction) {
     await interaction.reply({ content: 'I could not find that human server member.', ephemeral: true });
     return;
   }
-  if (action === 'permit' || action === 'invite') {
+  if (action === 'permit') {
     await channel.permissionOverwrites.edit(id, { ViewChannel: true, Connect: true }, { reason: 'Temporary channel owner permitted a member' });
-    await interaction.reply({ content: `✅ <@${id}> can now see and join this channel.`, ephemeral: true, allowedMentions: { users: [] } });
+    await interaction.reply({ content: `✅ <@${id}> is now permitted to see and join this channel.`, ephemeral: true, allowedMentions: { users: [] } });
+    return;
+  }
+  if (action === 'invite') {
+    await channel.permissionOverwrites.edit(id, { ViewChannel: true, Connect: true }, { reason: 'Temporary channel owner invited a member' });
+    const inviteUrl = `https://discord.com/channels/${interaction.guildId}/${channel.id}`;
+    const dmSent = await member.send({
+      content: `You have been invited to join **${channel.name}** in **${interaction.guild.name}**.\nJoin here: ${inviteUrl}`
+    }).then(() => true).catch(() => false);
+    await interaction.reply({
+      content: dmSent
+        ? `✉️ <@${id}> was given access and sent an invitation.`
+        : `✉️ <@${id}> was given access, but I couldn't send them a DM.`,
+      ephemeral: true,
+      allowedMentions: { users: [] }
+    });
     return;
   }
   if (action === 'reject') {
@@ -196,6 +211,10 @@ export async function handleVoiceControlModal(interaction) {
     return;
   }
   if (action === 'transfer') {
+    if (info.ownerId !== interaction.user.id) {
+      await interaction.reply({ content: 'Only the current channel owner can transfer ownership.', ephemeral: true });
+      return;
+    }
     if (id === interaction.user.id) {
       await interaction.reply({ content: 'You are already the channel owner.', ephemeral: true });
       return;
