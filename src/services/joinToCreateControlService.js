@@ -17,6 +17,15 @@ function canSetVoiceStatus(member) {
   return member?.roles?.cache?.some(role => VOICE_STATUS_ALLOWED_ROLE_IDS.has(role.id)) ?? false;
 }
 
+const TEXT_CHANNEL_ALLOWED_ROLE_IDS = new Set([
+  '1325060414752428136', // Server Booster
+  '1353727024392472240'  // VIP
+]);
+
+function canCreateLinkedTextChannel(member) {
+  return member?.roles?.cache?.some(role => TEXT_CHANNEL_ALLOWED_ROLE_IDS.has(role.id)) ?? false;
+}
+
 function panelPayload(channel, notice = null, shared = false) {
   const controlChannelId = shared ? 'shared' : channel.id;
   const settings = new StringSelectMenuBuilder()
@@ -299,6 +308,10 @@ export async function handleVoiceControlSelect(interaction) {
     return;
   }
   if (action === 'text') {
+    if (!canCreateLinkedTextChannel(interaction.member)) {
+      await reply({ content: '🔒 Creating a linked text channel is available only to **Server Boosters** and **VIP**.', ephemeral: true });
+      return;
+    }
     const existing = result.info.textChannelId
       ? await interaction.guild.channels.fetch(result.info.textChannelId).catch(() => null)
       : null;
