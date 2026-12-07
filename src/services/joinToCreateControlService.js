@@ -1,7 +1,8 @@
 import {
   ActionRowBuilder, EmbedBuilder, StringSelectMenuBuilder, MentionableSelectMenuBuilder, UserSelectMenuBuilder, ModalBuilder,
   TextInputBuilder, TextInputStyle, PermissionFlagsBits, Routes, ChannelType,
-  ButtonBuilder, ButtonStyle
+  ButtonBuilder, ButtonStyle, ContainerBuilder, TextDisplayBuilder, SeparatorBuilder,
+  SeparatorSpacingSize, MessageFlags
 } from 'discord.js';
 
 const PREFIX = 'jtcctl';
@@ -17,13 +18,6 @@ function canSetVoiceStatus(member) {
 }
 
 function panelPayload(channel, notice = null) {
-  const embed = new EmbedBuilder()
-    .setColor(0x3A7D44)
-    .setTitle('Barracks Temporary Channel Controls')
-    .setThumbnail('https://cdn.discordapp.com/attachments/1572883657440366673/1579541600407781486/Chibi_Barracks_Soldier_Emblem_1.png?ex=6b183640&is=6b16e4c0&hm=bac7e04111565d984ce90e22cf56853ea84b0151510845e45d458cb13a28b59d')
-     .setDescription('Control your channel using the menus below\n\n• Use the dropdowns to manage settings and permissions')
-    .setFooter({ text: 'Barracks Join-to-Create • Your channel, your rules' });
-  if (notice) embed.setDescription(`${embed.data.description || ''}\n\n${notice}`);
   const settings = new StringSelectMenuBuilder()
     .setCustomId(`${PREFIX}:select:settings:${channel.id}`)
     .setPlaceholder('⚙️ Change channel settings')
@@ -52,10 +46,39 @@ function panelPayload(channel, notice = null) {
       { label: 'Unghost Channel', value: 'unghost', emoji: '👁️' },
       { label: 'Transfer Ownership', value: 'transfer', emoji: '👑' }
     );
-  return { embeds: [embed], components: [
-    new ActionRowBuilder().addComponents(settings),
-    new ActionRowBuilder().addComponents(permissions)
-  ] };
+
+  const container = new ContainerBuilder()
+    .setAccentColor(0x3A7D44)
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent('## 🪖 Barracks Temporary Channel Controls\nControl your channel using the sections below.')
+    )
+    .addSeparatorComponents(
+      new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large)
+    )
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent('### ⚙️ Channel Settings\nManage your channel name, user limit, status, game, bitrate, region, and other settings.')
+    )
+    .addActionRowComponents(new ActionRowBuilder().addComponents(settings))
+    .addSeparatorComponents(
+      new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Large)
+    )
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent('### 🔐 Channel Permissions\nManage who can view and join your temporary voice channel.')
+    )
+    .addActionRowComponents(new ActionRowBuilder().addComponents(permissions))
+    .addSeparatorComponents(
+      new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small)
+    )
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent('*Barracks Join-to-Create • Your channel, your rules*')
+    );
+
+  if (notice) {
+    container.addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small));
+    container.addTextDisplayComponents(new TextDisplayBuilder().setContent(notice));
+  }
+
+  return { components: [container], flags: MessageFlags.IsComponentsV2 };
 }
 
 async function returnToControlPanel(interaction, channel, notice) {
@@ -179,8 +202,8 @@ export async function postTemporaryVoiceControlPanel(client, channel) {
   const payload = panelPayload(channel);
   // Voice-channel text chat messages are sent through the channel messages REST endpoint.
   return client.rest.post(Routes.channelMessages(channel.id), { body: {
-    embeds: payload.embeds.map(embed => embed.toJSON()),
-    components: payload.components.map(row => row.toJSON()),
+    flags: MessageFlags.IsComponentsV2,
+    components: payload.components.map(component => component.toJSON()),
     allowed_mentions: { parse: [] }
   }});
 }
@@ -196,7 +219,10 @@ export async function showMemberControlPanel(interaction) {
     await interaction.reply({ content: result.error, ephemeral: true });
     return;
   }
-  await interaction.reply({ ...panelPayload(result.channel), ephemeral: true });
+  await interaction.reply({
+    ...panelPayload(result.channel),
+    flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral
+  });
 }
 
 export async function handleVoiceControlSelect(interaction) {
