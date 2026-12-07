@@ -80,7 +80,7 @@ function makeLfmModal(channelId) {
   const modal = new ModalBuilder()
     .setCustomId(`${PREFIX}:modal:lfm:${channelId}`)
     .setTitle('Create Looking for Members Post');
-  const game = new TextInputBuilder().setCustomId('game').setLabel('Game').setPlaceholder('What are you playing?')
+  const game = new TextInputBuilder().setCustomId('game').setLabel('Looking For?').setPlaceholder('What are you looking for?')
     .setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(50);
   const players = new TextInputBuilder().setCustomId('players').setLabel('Total players (including you)')
     .setPlaceholder('2-10').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(2);
