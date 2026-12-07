@@ -40,7 +40,7 @@ export default {
     const panelEmbed = new EmbedBuilder()
       .setColor(0xD4A017)
       .setTitle('CLAN LEADER PANEL')
-      .setDescription('Your command post for managing an approved clan.\nThe Clan Leader and Vice Clan Leader can manage members and requests; only the current Clan Leader can transfer leadership.')
+      .setDescription('Your command post for managing an approved clan.\nThe Clan Leader and Vice Clan Leader can manage members and requests.\nOnly the current Clan Leader can transfer leadership.')
       .setFooter({ text: 'Barracks Clan' });
 
     const row = new ActionRowBuilder().addComponents(
