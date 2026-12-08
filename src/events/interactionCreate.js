@@ -371,6 +371,11 @@ export default {
             }
           }
         } else if (interaction.isButton()) {
+          if (interaction.customId.startsWith('clear:')) {
+            const { handleClearButton } = await import('../commands/Moderation/clear.js');
+            await handleClearButton(interaction, client);
+            return;
+          }
           if (interaction.customId.startsWith('clanvoice:reset:')) {
             const { handleClanVoiceReset } = await import('../services/clanVoiceControlService.js');
             await handleClanVoiceReset(interaction);
