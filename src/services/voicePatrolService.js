@@ -18,6 +18,14 @@ function isEligibleChannel(guild, channel) {
   return Boolean(channel?.isVoiceBased?.() && channel.id !== guild.afkChannelId);
 }
 
+function getHumanMemberCount(channel) {
+  return channel?.members?.filter(member => !member.user.bot).size ?? 0;
+}
+
+function isGroupEligible(guild, channel) {
+  return isEligibleChannel(guild, channel) && getHumanMemberCount(channel) >= 2;
+}
+
 function getPhilippineDateKey(timestamp) {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Manila',
@@ -113,11 +121,20 @@ export async function handleVoicePatrolState(oldState, newState, client) {
     });
     resetProgressForNewDay(state, now);
 
-    if (oldState.channelId && state.activeChannelId === oldState.channelId && oldState.channelId !== guild.afkChannelId) {
-      await applyElapsed(client, guild, userId, state, oldState.channelId, now);
+    // Credit time in the previous channel only when the member was part of a
+    // group. The leaver may already be absent from the cached member collection.
+    if (oldState.channelId && state.activeChannelId === oldState.channelId) {
+      const oldChannel = oldState.channel;
+      const humans = getHumanMemberCount(oldChannel);
+      const previousGroupSize = humans + (oldState.member?.user?.bot || oldChannel?.members?.has(userId) ? 0 : 1);
+      if (isEligibleChannel(guild, oldChannel) && previousGroupSize >= 2) {
+        await applyElapsed(client, guild, userId, state, oldState.channelId, now);
+      } else {
+        state.lastTickAt = now;
+      }
     }
 
-    state.activeChannelId = isEligibleChannel(guild, newState.channel) ? newState.channelId : null;
+    state.activeChannelId = isGroupEligible(guild, newState.channel) ? newState.channelId : null;
     state.lastTickAt = now;
     await saveState(client, guild.id, userId, state);
   });
@@ -128,9 +145,9 @@ async function scanActiveVoiceMembers(client) {
     for (const channel of guild.channels.cache.values()) {
       if (!isEligibleChannel(guild, channel)) continue;
 
-      for (const member of channel.members.values()) {
-        if (member.user.bot) continue;
-
+      const members = [...channel.members.values()].filter(member => !member.user.bot);
+      const groupEligible = members.length >= 2;
+      for (const member of members) {
         await withMemberLock(guild.id, member.id, async () => {
           const now = Date.now();
           const key = getStateKey(guild.id, member.id);
@@ -139,9 +156,18 @@ async function scanActiveVoiceMembers(client) {
             rewardsToday: 0,
             patrolDateKey: getPhilippineDateKey(now),
             lastTickAt: now,
-            activeChannelId: channel.id,
+            activeChannelId: null,
           });
           resetProgressForNewDay(state, now);
+
+          if (!groupEligible) {
+            // Pause tracking while alone. Reset the tick so solo time is never
+            // carried into a later group session.
+            state.activeChannelId = null;
+            state.lastTickAt = now;
+            await saveState(client, guild.id, member.id, state);
+            return;
+          }
 
           if (state.activeChannelId !== channel.id) {
             state.activeChannelId = channel.id;
@@ -171,12 +197,18 @@ export async function getVoicePatrolStatus(client, guildId, userId) {
 
   const progressMs = Math.max(0, Number(state.progressMs) || 0);
   const remainingMs = Math.max(0, REQUIRED_VOICE_MS - progressMs);
+  const guild = client.guilds.cache.get(guildId);
+  const member = guild?.members?.cache?.get(userId);
+  const currentChannel = member?.voice?.channel;
+  const isInEligibleVoice = isGroupEligible(guild, currentChannel);
+
   return {
     progressMs,
     requiredVoiceMs: REQUIRED_VOICE_MS,
     remainingMs,
     rewardsToday: Math.max(0, Number(state.rewardsToday) || 0),
-    isInEligibleVoice: Boolean(state.activeChannelId),
+    isInEligibleVoice,
+    isInVoiceAlone: Boolean(isEligibleChannel(guild, currentChannel) && !isInEligibleVoice),
   };
 }
 
@@ -191,12 +223,13 @@ export function startVoicePatrol(client) {
   runScan();
   const timer = setInterval(runScan, SCAN_INTERVAL_MS);
   timer.unref?.();
-  logger.info('[VOICE_PATROL] Automatic Voice Patrol tracking started (4 hours per ₱30,000 reward; resets daily at 12:00 AM Asia/Manila; solo voice enabled).');
+  logger.info('[VOICE_PATROL] Automatic Voice Patrol tracking started (4 hours per ₱20,000 reward; requires at least 2 human members in the same voice channel; resets daily at 12:00 AM Asia/Manila).');
 }
 
 export const voicePatrolSettings = {
   rewardAmount: REWARD_AMOUNT,
   requiredVoiceMs: REQUIRED_VOICE_MS,
   afkExcluded: true,
-  soloVoiceCounts: true,
+  soloVoiceCounts: false,
+  minimumMembers: 2,
 };
