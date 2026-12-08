@@ -1,9 +1,10 @@
-import gcreate from './gcreate.js';
-import gdelete from './gdelete.js';
-import gend from './gend.js';
-import greroll from './greroll.js';
+import create from './gcreate.js';
+import remove from './gdelete.js';
+import end from './gend.js';
+import reroll from './greroll.js';
 
-const handlers = { create: gcreate, delete: gdelete, end: gend, reroll: greroll };
+const handlers = { create, delete: remove, end, reroll };
+
 const subcommands = Object.entries(handlers).map(([name, command]) => {
     const source = command.data.toJSON();
     return {
@@ -16,13 +17,15 @@ const subcommands = Object.entries(handlers).map(([name, command]) => {
 
 const payload = {
     name: 'giveaway',
-    description: 'Create and manage server giveaways.',
+    description: 'Manages server giveaways.',
     options: subcommands,
+    default_member_permissions: '32',
+    dm_permission: false,
 };
 
 export default {
     data: {
-        name: payload.name,
+        name: 'giveaway',
         toJSON: () => payload,
     },
     category: 'Giveaway',
