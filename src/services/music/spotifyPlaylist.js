@@ -218,18 +218,55 @@ export async function fetchPublicSpotifyTrack(input) {
 export async function resolveSpotifyShortLink(input) {
     const value = String(input || '').trim();
     if (!/^https?:\/\/open\.spotify\.com\/s\/[A-Za-z0-9]+(?:[/?#].*)?$/i.test(value)) return value;
+
+    const supported = (candidate) => {
+        const decoded = String(candidate || '').replace(/\\u0026/g, '&').replace(/&amp;/g, '&').replace(/\\\//g, '/');
+        const match = decoded.match(/https?:\/\/open\.spotify\.com\/(track|playlist)\/([A-Za-z0-9]+)/i)
+            || decoded.match(/open\.spotify\.com\/(track|playlist)\/([A-Za-z0-9]+)/i);
+        return match ? 'https://open.spotify.com/' + match[1].toLowerCase() + '/' + match[2] : null;
+    };
+
     try {
         const response = await fetch(value, {
             method: 'GET',
             redirect: 'follow',
-            headers: { 'user-agent': SPOTIFY_USER_AGENT, accept: 'text/html,application/xhtml+xml' },
-            signal: AbortSignal.timeout(12000),
+            headers: {
+                'user-agent': SPOTIFY_USER_AGENT,
+                accept: 'text/html,application/xhtml+xml,application/json',
+            },
+            signal: AbortSignal.timeout(15000),
         });
-        const finalUrl = response.url || '';
-        if (/^https:\/\/open\.spotify\.com\/(?:track|playlist)\/[A-Za-z0-9]+/i.test(finalUrl)) return finalUrl;
-        throw new Error('Spotify short link did not redirect to a supported public track or playlist.');
+
+        const finalUrl = supported(response.url);
+        if (finalUrl) return finalUrl;
+
+        const body = await response.text();
+        // Some Spotify /s/ links serve an app-shell page instead of an HTTP
+        // redirect. Inspect canonical/meta tags and embedded page state too.
+        const candidates = [
+            body.match(/<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)["']/i)?.[1],
+            body.match(/<meta[^>]+property=["']og:url["'][^>]+content=["']([^"']+)["']/i)?.[1],
+            body.match(/<meta[^>]+http-equiv=["']refresh["'][^>]+content=["'][^;]+;\s*url=([^"']+)["']/i)?.[1],
+            body.match(/(?:spotify:)(track|playlist):([A-Za-z0-9]+)/i)?.[0],
+        ];
+        for (const candidate of candidates) {
+            if (!candidate) continue;
+            const fromUrl = supported(candidate);
+            if (fromUrl) return fromUrl;
+            const uri = String(candidate).match(/spotify:(track|playlist):([A-Za-z0-9]+)/i);
+            if (uri) return 'https://open.spotify.com/' + uri[1].toLowerCase() + '/' + uri[2];
+        }
+
+        // Search serialized JSON / inline scripts for a Spotify track or
+        // playlist URI when the page has no canonical URL.
+        const uri = body.match(/spotify:(track|playlist):([A-Za-z0-9]+)/i);
+        if (uri) return 'https://open.spotify.com/' + uri[1].toLowerCase() + '/' + uri[2];
+
+        const embedded = supported(body);
+        if (embedded) return embedded;
+        throw new Error('Spotify short link page did not expose its destination. Please paste the full track or playlist link.');
     } catch (error) {
-        if (error.message?.includes('supported public')) throw error;
+        if (error.message?.includes('did not expose')) throw error;
         throw new Error('Could not resolve that Spotify short link. Please try the full Spotify track or playlist URL.');
     }
 }
