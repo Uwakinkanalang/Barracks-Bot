@@ -14,7 +14,7 @@ import {
 } from './musicEmbeds.js';
 import { refreshPlayerMessage } from './playerHandler.js';
 import { releaseMusicPoolSession } from './poolCoordinator.js';
-import { fetchPublicSpotifyPlaylist, getSpotifyPlaylistId, fetchPublicSpotifyTrack, getSpotifyTrackId } from './spotifyPlaylist.js';
+import { fetchPublicSpotifyPlaylist, getSpotifyPlaylistId, fetchPublicSpotifyTrack, getSpotifyTrackId, resolveSpotifyShortLink } from './spotifyPlaylist.js';
 
 const PLAYER_CONNECT_TIMEOUT_MS = 12_000;
 
@@ -214,6 +214,11 @@ export async function joinVoiceChannel(client, interaction) {
 }
 
 export async function playQuery(client, interaction, query) {
+    try {
+        query = await resolveSpotifyShortLink(query);
+    } catch (error) {
+        throw new TitanBotError('Spotify link lookup failed', ErrorTypes.USER_INPUT, error.message || 'Could not resolve that Spotify short link.');
+    }
     const { player, guildData } = await ensurePlayer(client, interaction);
     // Only members in the bot's current voice channel may add tracks.
     assertCanControl(interaction.member, player);
