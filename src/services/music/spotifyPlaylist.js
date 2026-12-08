@@ -86,46 +86,130 @@ export async function fetchPublicSpotifyPlaylist(input) {
 
 const SPOTIFY_TRACK_URL = /open\.spotify\.com\/track\/([A-Za-z0-9]+)/i;
 const SPOTIFY_OEMBED_URL = 'https://open.spotify.com/oembed?url=';
+const SPOTIFY_TRACK_EMBED_BASE = 'https://open.spotify.com/embed/track/';
+const SPOTIFY_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
 export function getSpotifyTrackId(input) {
     const match = String(input || '').trim().match(SPOTIFY_TRACK_URL);
     return match?.[1] || null;
 }
 
+function decodeSpotifyText(value) {
+    return String(value || '')
+        .replace(/&amp;/g, '&')
+        .replace(/&quot;/g, '"')
+        .replace(/&#x27;|&#39;/g, "'")
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .trim();
+}
+
+function findSpotifyTrackEntity(value, trackId, depth = 0) {
+    if (!value || typeof value !== 'object' || depth > 14) return null;
+    if (Array.isArray(value)) {
+        for (const item of value) {
+            const found = findSpotifyTrackEntity(item, trackId, depth + 1);
+            if (found) return found;
+        }
+        return null;
+    }
+
+    const uri = String(value.uri || value.external_urls?.spotify || '');
+    const id = String(value.id || '');
+    const matchesTrack = uri.includes(trackId) || id === trackId;
+    const title = String(value.title || value.name || '').trim();
+    const artists = Array.isArray(value.artists)
+        ? value.artists.map(item => typeof item === 'string' ? item : item?.name).filter(Boolean).join(', ')
+        : String(value.artists || value.artistName || value.subtitle || '').trim();
+
+    if (matchesTrack && title && artists) return { title, artist: artists };
+
+    for (const item of Object.values(value)) {
+        const found = findSpotifyTrackEntity(item, trackId, depth + 1);
+        if (found) return found;
+    }
+    return null;
+}
+
+function extractSpotifyEmbedTrack(html, trackId) {
+    const script = html.match(/<script[^>]+id=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i);
+    if (script) {
+        try {
+            const data = JSON.parse(script[1]);
+            const found = findSpotifyTrackEntity(data, trackId);
+            if (found) return found;
+        } catch {
+            // Continue to metadata-tag fallbacks.
+        }
+    }
+
+    const titleTag = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)
+        || html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:title["']/i);
+    const descriptionTag = html.match(/<meta[^>]+property=["']og:description["'][^>]+content=["']([^"']+)["']/i)
+        || html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:description["']/i);
+    const pageTitle = decodeSpotifyText(titleTag?.[1]);
+    const description = decodeSpotifyText(descriptionTag?.[1]);
+    const artistMatch = description.match(/(?:by|Song by)\s+(.+?)(?:\s*[|•-]\s*Spotify)?$/i);
+    if (pageTitle && artistMatch?.[1]) {
+        return {
+            title: pageTitle.replace(/\s*[|•-]\s*Spotify$/i, '').trim(),
+            artist: artistMatch[1].trim(),
+        };
+    }
+    return null;
+}
+
 export async function fetchPublicSpotifyTrack(input) {
     const trackId = getSpotifyTrackId(input);
     if (!trackId) return null;
 
-    const response = await fetch(SPOTIFY_OEMBED_URL + encodeURIComponent('https://open.spotify.com/track/' + trackId), {
+    const headers = {
+        accept: 'application/json,text/html,application/xhtml+xml',
+        'user-agent': SPOTIFY_USER_AGENT,
+    };
+    const canonicalUrl = 'https://open.spotify.com/track/' + trackId;
+
+    // Spotify's oEmbed response is the lightest metadata source, but some
+    // responses omit author_name. Fall back to the public track embed page.
+    try {
+        const response = await fetch(SPOTIFY_OEMBED_URL + encodeURIComponent(canonicalUrl), {
+            headers,
+            signal: AbortSignal.timeout(12000),
+        });
+        if (response.status === 429) {
+            throw new Error('Spotify is temporarily rate-limiting track requests. Please try again in a minute.');
+        }
+        if (response.ok) {
+            const metadata = await response.json().catch(() => null);
+            const title = String(metadata?.title || '').trim();
+            const artist = String(metadata?.author_name || '').trim();
+            if (title && artist) return { id: trackId, title, artist };
+        }
+    } catch (error) {
+        if (/rate-limiting/.test(error.message || '')) throw error;
+        // Try the embed page below.
+    }
+
+    const response = await fetch(SPOTIFY_TRACK_EMBED_BASE + trackId, {
         headers: {
-            accept: 'application/json',
-            'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+            accept: 'text/html,application/xhtml+xml',
+            'user-agent': SPOTIFY_USER_AGENT,
         },
         signal: AbortSignal.timeout(15000),
     });
-
-    if (response.status === 404 || response.status === 403) {
-        throw new Error('Spotify could not provide this track. It may be private or unavailable.');
-    }
     if (response.status === 429) {
         throw new Error('Spotify is temporarily rate-limiting track requests. Please try again in a minute.');
+    }
+    if (response.status === 404 || response.status === 403) {
+        throw new Error('Spotify could not provide this track. It may be private or unavailable.');
     }
     if (!response.ok) {
         throw new Error('Spotify track lookup failed (HTTP ' + response.status + '). Please try again later.');
     }
 
-    let metadata;
-    try {
-        metadata = await response.json();
-    } catch {
-        throw new Error('Spotify returned unreadable track details. Please try again later.');
+    const metadata = extractSpotifyEmbedTrack(await response.text(), trackId);
+    if (!metadata?.title || !metadata?.artist) {
+        throw new Error('Spotify returned the track page, but its public metadata did not include a readable title and artist.');
     }
-
-    const title = String(metadata.title || '').trim();
-    const artist = String(metadata.author_name || '').trim();
-    if (!title || !artist) {
-        throw new Error('Spotify did not provide the title and artist for this track.');
-    }
-
-    return { id: trackId, title, artist };
+    return { id: trackId, title: metadata.title, artist: metadata.artist };
 }
