@@ -1,0 +1,248 @@
+import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  ChannelType,
+  MessageFlags,
+  PermissionFlagsBits,
+  SlashCommandBuilder,
+} from 'discord.js';
+import { logEvent } from '../../utils/moderation.js';
+import { logger } from '../../utils/logger.js';
+
+const BULK_DELETE_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
+const PAGE_SIZE = 100;
+const MAX_SCAN_PAGES = 100;
+
+function isSupportedChannel(channel) {
+  return Boolean(
+    channel
+    && [ChannelType.GuildText, ChannelType.GuildVoice, ChannelType.GuildAnnouncement].includes(channel.type)
+    && channel.messages
+    && typeof channel.messages.fetch === 'function'
+  );
+}
+
+async function deleteMessages(channel, action, amount, memberId) {
+  const cutoff = Date.now() - BULK_DELETE_MAX_AGE_MS;
+  let deletedCount = 0;
+
+  if (action === 'amount') {
+    const fetched = await channel.messages.fetch({ limit: amount });
+    const eligible = fetched.filter((message) => message.createdTimestamp >= cutoff);
+    if (eligible.size === 1) {
+      await eligible.first().delete();
+      return 1;
+    }
+    if (eligible.size > 1) {
+      const deleted = await channel.bulkDelete(eligible, true);
+      return deleted.size;
+    }
+    return 0;
+  }
+
+  let before;
+  for (let page = 0; page < MAX_SCAN_PAGES; page += 1) {
+    const batch = await channel.messages.fetch({
+      limit: PAGE_SIZE,
+      ...(before ? { before } : {}),
+    });
+
+    if (!batch.size) break;
+
+    const oldest = batch.last();
+    const eligible = batch.filter((message) => (
+      message.createdTimestamp >= cutoff
+      && (action !== 'user' || message.author.id === memberId)
+    ));
+
+    if (eligible.size === 1) {
+      await eligible.first().delete();
+      deletedCount += 1;
+    } else if (eligible.size > 1) {
+      const deleted = await channel.bulkDelete(eligible, true);
+      deletedCount += deleted.size;
+    }
+
+    if (!oldest || oldest.createdTimestamp < cutoff || batch.size < PAGE_SIZE) break;
+    before = oldest.id;
+  }
+
+  return deletedCount;
+}
+
+export default {
+  data: new SlashCommandBuilder()
+    .setName('clear')
+    .setDescription('Clear messages from a selected text or voice-channel chat')
+    .addChannelOption((option) => option
+      .setName('channel')
+      .setDescription('Choose the text channel or voice-channel chat')
+      .addChannelTypes(ChannelType.GuildText, ChannelType.GuildVoice, ChannelType.GuildAnnouncement)
+      .setRequired(true))
+    .addStringOption((option) => option
+      .setName('action')
+      .setDescription('Choose what to clear')
+      .addChoices(
+        { name: 'Amount (1–100 messages)', value: 'amount' },
+        { name: 'All eligible messages (up to 14 days old)', value: 'all' },
+        { name: 'Messages from a member (up to 14 days old)', value: 'user' },
+      )
+      .setRequired(true))
+    .addIntegerOption((option) => option
+      .setName('amount')
+      .setDescription('Number of recent messages to clear (1–100)')
+      .setMinValue(1)
+      .setMaxValue(100)
+      .setRequired(false))
+    .addUserOption((option) => option
+      .setName('member')
+      .setDescription('Member whose messages should be cleared')
+      .setRequired(false))
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages),
+
+  category: 'Moderation',
+  abuseProtection: { maxAttempts: 3, windowMs: 60_000 },
+
+  async execute(interaction, config, client) {
+    const channel = interaction.options.getChannel('channel');
+    const action = interaction.options.getString('action');
+    const amount = interaction.options.getInteger('amount');
+    const member = interaction.options.getUser('member');
+
+    if (!interaction.inGuild()) {
+      return interaction.reply({
+        content: 'This command can only be used inside a server.',
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)) {
+      return interaction.reply({
+        content: 'You need the **Manage Messages** permission to use this command.',
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    if (!isSupportedChannel(channel)) {
+      return interaction.reply({
+        content: 'Please select a supported text channel or voice-channel chat.',
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    if (action === 'amount' && !amount) {
+      return interaction.reply({
+        content: 'Please provide an amount between 1 and 100.',
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    if (action === 'user' && !member) {
+      return interaction.reply({
+        content: 'Please select a member whose messages should be cleared.',
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    const botMember = interaction.guild.members.me;
+    const botPermissions = channel.permissionsFor(botMember);
+    if (!botPermissions?.has(PermissionFlagsBits.ViewChannel)
+      || !botPermissions.has(PermissionFlagsBits.ReadMessageHistory)
+      || !botPermissions.has(PermissionFlagsBits.ManageMessages)) {
+      return interaction.reply({
+        content: `I need **View Channel**, **Read Message History**, and **Manage Messages** in ${channel}.`,
+        flags: MessageFlags.Ephemeral,
+      });
+    }
+
+    const description = action === 'amount'
+      ? `Delete up to **${amount}** recent messages in ${channel}?`
+      : action === 'user'
+        ? `Delete eligible messages from **${member.tag}** in ${channel}? Messages older than 14 days cannot be bulk-deleted.`
+        : `Delete all eligible messages in ${channel}? Messages older than 14 days cannot be bulk-deleted.`;
+
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId('clear_chat_confirm')
+        .setLabel('Confirm Clear')
+        .setStyle(ButtonStyle.Danger),
+      new ButtonBuilder()
+        .setCustomId('clear_chat_cancel')
+        .setLabel('Cancel')
+        .setStyle(ButtonStyle.Secondary),
+    );
+
+    await interaction.reply({
+      content: `**BARRACKS CHAT CLEAR**\n${description}\n\nThis action cannot be undone. Please confirm.`,
+      components: [row],
+      flags: MessageFlags.Ephemeral,
+    });
+
+    const response = await interaction.fetchReply();
+    const collector = response.createMessageComponentCollector({
+      time: 30_000,
+      max: 1,
+      filter: (component) => component.user.id === interaction.user.id,
+    });
+
+    collector.on('collect', async (component) => {
+      await component.deferUpdate();
+
+      if (component.customId === 'clear_chat_cancel') {
+        await response.edit({ content: 'Chat clearing cancelled.', components: [] });
+        return;
+      }
+
+      await response.edit({ content: `Clearing messages in ${channel}…`, components: [] });
+
+      try {
+        const deletedCount = await deleteMessages(
+          channel,
+          action,
+          amount,
+          member?.id,
+        );
+
+        await logEvent({
+          client,
+          guild: interaction.guild,
+          event: {
+            action: 'Messages Cleared',
+            target: `${channel} (${deletedCount} messages)`,
+            executor: `${interaction.user.tag} (${interaction.user.id})`,
+            reason: `/clear action=${action}; deleted=${deletedCount}`,
+            metadata: {
+              channelId: channel.id,
+              messageCount: deletedCount,
+              clearAction: action,
+              requestedAmount: amount ?? null,
+              targetMemberId: member?.id ?? null,
+              moderatorId: interaction.user.id,
+            },
+          },
+        });
+
+        await response.edit({
+          content: `<:barracks:1573225271983738930> **Chat Cleared**\nDeleted **${deletedCount}** eligible message(s) in ${channel}.`,
+          components: [],
+        });
+      } catch (error) {
+        logger.error('Clear command failed:', error);
+        await response.edit({
+          content: `I couldn't finish clearing messages in ${channel}. Check my channel permissions and try again.`,
+          components: [],
+        });
+      }
+    });
+
+    collector.on('end', async (collected) => {
+      if (!collected.size) {
+        await response.edit({
+          content: 'Chat clearing confirmation expired. No messages were deleted.',
+          components: [],
+        }).catch(() => {});
+      }
+    });
+  },
+};
