@@ -13,6 +13,10 @@ import { logger } from '../../utils/logger.js';
 const BULK_DELETE_MAX_AGE_MS = 14 * 24 * 60 * 60 * 1000;
 const PAGE_SIZE = 100;
 const MAX_SCAN_PAGES = 100;
+const CLEAR_ACCESS_ROLE_IDS = new Set([
+  '1557784202844446750', // SysOps
+  '1466364437622423694', // Black Knights
+]);
 
 function isSupportedChannel(channel) {
   return Boolean(
@@ -99,7 +103,7 @@ export default {
       .setName('member')
       .setDescription('Member whose messages should be cleared')
       .setRequired(false))
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages),
+    .setDefaultMemberPermissions(null),
 
   category: 'Moderation',
   abuseProtection: { maxAttempts: 3, windowMs: 60_000 },
@@ -117,9 +121,16 @@ export default {
       });
     }
 
-    if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)) {
+    const memberRoles = interaction.member?.roles?.cache;
+    const hasApprovedRole = memberRoles
+      ? [...CLEAR_ACCESS_ROLE_IDS].some((roleId) => memberRoles.has(roleId))
+      : false;
+    const hasNativePermission = interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)
+      || interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
+
+    if (!hasApprovedRole && !hasNativePermission && interaction.guild.ownerId !== interaction.user.id) {
       return interaction.reply({
-        content: 'You need the **Manage Messages** permission to use this command.',
+        content: 'You need the **SysOps** or **Black Knights** role, or the **Manage Messages** permission, to use this command.',
         flags: MessageFlags.Ephemeral,
       });
     }
