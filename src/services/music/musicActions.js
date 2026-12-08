@@ -14,7 +14,7 @@ import {
 } from './musicEmbeds.js';
 import { refreshPlayerMessage } from './playerHandler.js';
 import { releaseMusicPoolSession } from './poolCoordinator.js';
-import { fetchPublicSpotifyPlaylist, getSpotifyPlaylistId } from './spotifyPlaylist.js';
+import { fetchPublicSpotifyPlaylist, getSpotifyPlaylistId, fetchPublicSpotifyTrack, getSpotifyTrackId } from './spotifyPlaylist.js';
 
 const PLAYER_CONNECT_TIMEOUT_MS = 12_000;
 
@@ -217,6 +217,44 @@ export async function playQuery(client, interaction, query) {
     const { player, guildData } = await ensurePlayer(client, interaction);
     // Only members in the bot's current voice channel may add tracks.
     assertCanControl(interaction.member, player);
+
+    const spotifyTrackId = getSpotifyTrackId(query);
+    if (spotifyTrackId) {
+        let spotifyTrack;
+        try {
+            spotifyTrack = await fetchPublicSpotifyTrack(query);
+        } catch (error) {
+            throw new TitanBotError('Spotify track lookup failed', ErrorTypes.USER_INPUT, error.message || 'Could not read that public Spotify track.');
+        }
+        let result;
+        try {
+            result = await client.riffy.resolve({
+                query: 'ytmsearch:' + spotifyTrack.title + ' ' + spotifyTrack.artist,
+                requester: interaction.user,
+            });
+        } catch {
+            throw new TitanBotError('Track unavailable', ErrorTypes.USER_INPUT, 'I found the Spotify track, but could not find a playable YouTube Music match.');
+        }
+        const track = result?.tracks?.[0];
+        if (!track || !['search', 'track', 'SEARCH_RESULT', 'TRACK_LOADED'].includes(result.loadType)) {
+            throw new TitanBotError('Track unavailable', ErrorTypes.USER_INPUT, 'I found **' + spotifyTrack.title + '** by **' + spotifyTrack.artist + '** on Spotify, but could not find a playable YouTube Music match.');
+        }
+        if (isDuplicateTrack(player, track)) {
+            throw new TitanBotError('Duplicate track', ErrorTypes.USER_INPUT, '**' + track.info.title + '** is already in the queue or playing.');
+        }
+        track.info.requester = interaction.user;
+        const willPlayNow = !player.playing && !player.paused;
+        player.queue.add(track);
+        const queuePosition = player.queue.length;
+        if (willPlayNow) await startPlayback(player);
+        return {
+            embed: successEmbed(
+                willPlayNow ? 'Now Playing' : 'Spotify Track Added',
+                '**' + track.info.title + '**\\n' + track.info.author +
+                (willPlayNow ? '' : '\\nPosition: #' + queuePosition + ' in queue'),
+            ),
+        };
+    }
 
     const spotifyPlaylistId = getSpotifyPlaylistId(query);
     if (spotifyPlaylistId) {
