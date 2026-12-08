@@ -84,7 +84,7 @@ export async function fetchPublicSpotifyPlaylist(input) {
     };
 }
 
-const SPOTIFY_TRACK_URL = /(?:https?:\\/\\/)?(?:www\\.)?open\\.spotify\\.com\\/track\\/([A-Za-z0-9]+)/i;
+const SPOTIFY_TRACK_URL = /open\.spotify\.com\/track\/([A-Za-z0-9]+)/i;
 const SPOTIFY_OEMBED_URL = 'https://open.spotify.com/oembed?url=';
 
 export function getSpotifyTrackId(input) {
