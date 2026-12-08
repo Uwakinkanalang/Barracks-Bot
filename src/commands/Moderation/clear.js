@@ -182,7 +182,7 @@ export default {
     );
 
     await interaction.reply({
-      content: `**BARRACKS CHAT CLEAR**\\n${description}\\n\\nThis action cannot be undone. Please confirm within 30 seconds.`,
+      content: `**BARRACKS CHAT CLEAR**\n${description}\n\nThis action cannot be undone. Please confirm within 30 seconds.`,
       components: [row],
       flags: MessageFlags.Ephemeral,
     });
@@ -268,7 +268,7 @@ export async function handleClearButton(interaction, client) {
     });
 
     await interaction.editReply({
-      content: `<:barracks:1573225271983738930> **Chat Cleared**\\nDeleted **${deletedCount}** eligible message(s) in ${channel}.`,
+      content: `<:barracks:1573225271983738930> **Chat Cleared**\nDeleted **${deletedCount}** eligible message(s) in ${channel}.`,
       components: [],
     });
   } catch (error) {
