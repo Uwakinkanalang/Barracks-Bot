@@ -174,87 +174,108 @@ export default {
         ? `Delete eligible messages from **${member.tag}** in ${channel}? Messages older than 14 days cannot be bulk-deleted.`
         : `Delete all eligible messages in ${channel}? Messages older than 14 days cannot be bulk-deleted.`;
 
+    const confirmId = `clear:confirm:${channel.id}:${action}:${amount ?? 0}:${member?.id ?? 'none'}:${interaction.user.id}`;
+    const cancelId = `clear:cancel:${interaction.user.id}`;
     const row = new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId('clear_chat_confirm')
-        .setLabel('Confirm Clear')
-        .setStyle(ButtonStyle.Danger),
-      new ButtonBuilder()
-        .setCustomId('clear_chat_cancel')
-        .setLabel('Cancel')
-        .setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId(confirmId).setLabel('Confirm Clear').setStyle(ButtonStyle.Danger),
+      new ButtonBuilder().setCustomId(cancelId).setLabel('Cancel').setStyle(ButtonStyle.Secondary),
     );
 
     await interaction.reply({
-      content: `**BARRACKS CHAT CLEAR**\n${description}\n\nThis action cannot be undone. Please confirm.`,
+      content: `**BARRACKS CHAT CLEAR**\\n${description}\\n\\nThis action cannot be undone. Please confirm within 30 seconds.`,
       components: [row],
       flags: MessageFlags.Ephemeral,
     });
-
-    const response = await interaction.fetchReply();
-    const collector = response.createMessageComponentCollector({
-      time: 30_000,
-      max: 1,
-      filter: (component) => component.user.id === interaction.user.id,
-    });
-
-    collector.on('collect', async (component) => {
-      await component.deferUpdate();
-
-      if (component.customId === 'clear_chat_cancel') {
-        await response.edit({ content: 'Chat clearing cancelled.', components: [] });
-        return;
-      }
-
-      await response.edit({ content: `Clearing messages in ${channel}…`, components: [] });
-
-      try {
-        const deletedCount = await deleteMessages(
-          channel,
-          action,
-          amount,
-          member?.id,
-        );
-
-        await logEvent({
-          client,
-          guild: interaction.guild,
-          event: {
-            action: 'Messages Cleared',
-            target: `${channel} (${deletedCount} messages)`,
-            executor: `${interaction.user.tag} (${interaction.user.id})`,
-            reason: `/clear action=${action}; deleted=${deletedCount}`,
-            metadata: {
-              channelId: channel.id,
-              messageCount: deletedCount,
-              clearAction: action,
-              requestedAmount: amount ?? null,
-              targetMemberId: member?.id ?? null,
-              moderatorId: interaction.user.id,
-            },
-          },
-        });
-
-        await response.edit({
-          content: `<:barracks:1573225271983738930> **Chat Cleared**\nDeleted **${deletedCount}** eligible message(s) in ${channel}.`,
-          components: [],
-        });
-      } catch (error) {
-        logger.error('Clear command failed:', error);
-        await response.edit({
-          content: `I couldn't finish clearing messages in ${channel}. Check my channel permissions and try again.`,
-          components: [],
-        });
-      }
-    });
-
-    collector.on('end', async (collected) => {
-      if (!collected.size) {
-        await response.edit({
-          content: 'Chat clearing confirmation expired. No messages were deleted.',
-          components: [],
-        }).catch(() => {});
-      }
-    });
   },
 };
+
+
+export async function handleClearButton(interaction, client) {
+  const parts = interaction.customId.split(':');
+  const actionType = parts[1];
+
+  if (actionType === 'cancel') {
+    if (interaction.user.id !== parts[2]) {
+      await interaction.reply({ content: 'Only the moderator who started this clear action can cancel it.', flags: MessageFlags.Ephemeral });
+      return;
+    }
+    await interaction.update({ content: 'Chat clearing cancelled. No messages were deleted.', components: [] });
+    return;
+  }
+
+  if (actionType !== 'confirm') return;
+  const [, , channelId, action, rawAmount, memberId, ownerId] = parts;
+  if (interaction.user.id !== ownerId) {
+    await interaction.reply({ content: 'Only the moderator who started this clear action can confirm it.', flags: MessageFlags.Ephemeral });
+    return;
+  }
+
+  // Acknowledge the button immediately; message deletion can take longer than Discord's 3-second window.
+  await interaction.deferUpdate();
+
+  try {
+    if (!interaction.inGuild()) {
+      await interaction.editReply({ content: 'This action can only be used inside a server.', components: [] });
+      return;
+    }
+
+    const guildMember = await interaction.guild.members.fetch(interaction.user.id).catch(() => null);
+    const hasApprovedRole = Boolean(guildMember?.roles?.cache
+      && [...CLEAR_ACCESS_ROLE_IDS].some((roleId) => guildMember.roles.cache.has(roleId)));
+    const hasNativePermission = interaction.memberPermissions?.has(PermissionFlagsBits.ManageMessages)
+      || interaction.memberPermissions?.has(PermissionFlagsBits.Administrator);
+    if (!hasApprovedRole && !hasNativePermission && interaction.guild.ownerId !== interaction.user.id) {
+      await interaction.editReply({ content: 'Your permission to clear messages could not be verified. No messages were deleted.', components: [] });
+      return;
+    }
+
+    const channel = await interaction.guild.channels.fetch(channelId).catch(() => null);
+    if (!isSupportedChannel(channel)) {
+      await interaction.editReply({ content: 'The selected channel is unavailable or is not a supported chat channel.', components: [] });
+      return;
+    }
+
+    const botPermissions = channel.permissionsFor(interaction.guild.members.me);
+    if (!botPermissions?.has(PermissionFlagsBits.ViewChannel)
+      || !botPermissions.has(PermissionFlagsBits.ReadMessageHistory)
+      || !botPermissions.has(PermissionFlagsBits.ManageMessages)) {
+      await interaction.editReply({ content: `I need **View Channel**, **Read Message History**, and **Manage Messages** in ${channel}. No messages were deleted.`, components: [] });
+      return;
+    }
+
+    await interaction.editReply({ content: `Clearing messages in ${channel}…`, components: [] });
+    const amount = Number(rawAmount) || null;
+    const targetMemberId = memberId === 'none' ? null : memberId;
+    const deletedCount = await deleteMessages(channel, action, amount, targetMemberId);
+
+    await logEvent({
+      client,
+      guild: interaction.guild,
+      event: {
+        action: 'Messages Cleared',
+        target: `${channel} (${deletedCount} messages)`,
+        executor: `${interaction.user.tag} (${interaction.user.id})`,
+        reason: `/clear action=${action}; deleted=${deletedCount}`,
+        metadata: {
+          channelId: channel.id,
+          messageCount: deletedCount,
+          clearAction: action,
+          requestedAmount: amount,
+          targetMemberId,
+          moderatorId: interaction.user.id,
+        },
+      },
+    });
+
+    await interaction.editReply({
+      content: `<:barracks:1573225271983738930> **Chat Cleared**\\nDeleted **${deletedCount}** eligible message(s) in ${channel}.`,
+      components: [],
+    });
+  } catch (error) {
+    logger.error('Clear button action failed:', error);
+    await interaction.editReply({
+      content: 'I could not finish clearing messages. Check the bot permissions and logs, then try again.',
+      components: [],
+    }).catch(() => {});
+  }
+}
