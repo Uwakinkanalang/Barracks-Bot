@@ -34,6 +34,7 @@ const DISABLED_COMMAND_NAMES = new Set([
     'gdelete',
     'gend',
     'greroll',
+    'ticket_core',
 ]);
 
 function getSubcommandInfo(commandData) {
