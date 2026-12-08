@@ -1,4 +1,4 @@
-import { EmbedBuilder, Events, MessageFlags } from 'discord.js';
+import { EmbedBuilder, Events, MessageFlags, ContainerBuilder, SectionBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, ThumbnailBuilder } from 'discord.js';
 import { logger } from '../utils/logger.js';
 import { getLevelingConfig, getUserLevelData } from '../services/leveling/leveling.js';
 import { addXp } from '../services/leveling/xpSystem.js';
@@ -189,6 +189,7 @@ async function sendVoicePatrolProgress(message, client, targetUser = message.aut
   const remaining = status.remainingMs === 0 ? 'Reward ready!' : formatDuration(status.remainingMs);
   const voiceChannel = targetMember?.voice?.channel;
   const isOnPatrol = Boolean(status.isInEligibleVoice && voiceChannel);
+  const accentColor = isOnPatrol ? 0x2ECC71 : 0x7F8C8D;
   const channelStatus = isOnPatrol
     ? `🟢 **In voice:** <#${voiceChannel.id}>\nProgress is being tracked automatically.`
     : '⚪ **Not in an eligible voice channel**\nJoin a voice channel to continue your patrol.';
@@ -200,39 +201,51 @@ async function sendVoicePatrolProgress(message, client, targetUser = message.aut
         ? '💪 **Good progress!** Stay active and keep going.'
         : '🎙️ **Your patrol has started.** Stay in voice and build your progress.';
 
-  const introEmbed = new EmbedBuilder()
-    .setColor(isOnPatrol ? 0x2ECC71 : 0x7F8C8D)
-    .setTitle('🎖️ DAILY QUEST • VOICE PATROL')
-    .setDescription('Earn **₱20,000 bCash** for every **4 hours** of voice patrol.')
-    .setAuthor({ name: `${targetMember?.displayName || targetUser.username}'s Voice Patrol`, iconURL: targetUser.displayAvatarURL({ size: 128 }) })
-    .setThumbnail(targetUser.displayAvatarURL({ size: 256 }))
-    .setFooter({ text: 'BARRACKS • DAILY QUEST • Resets at 12:00 AM PHT' })
-    .setTimestamp();
-
-  const progressEmbed = new EmbedBuilder()
-    .setColor(isOnPatrol ? 0x2ECC71 : 0x7F8C8D)
-    .setTitle('📊 MISSION PROGRESS')
-    .setDescription(
-      `**MISSION PROGRESS** • ${percent}%\n` +
-      `[${bar}]\n` +
-      `⏱️ **${formatDuration(progress)} / 4h 00m**\n\n` +
-      progressMessage
+  const introSection = new SectionBuilder()
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        `## 🎖️ DAILY QUEST • VOICE PATROL\n` +
+        `**${targetMember?.displayName || targetUser.username}'s Voice Patrol**\n` +
+        'Earn **₱20,000 bCash** for every **4 hours** of voice patrol.'
+      )
     )
-    .setFooter({ text: 'BARRACKS • DAILY QUEST' })
-    .setTimestamp();
+    .setThumbnailAccessory(
+      new ThumbnailBuilder()
+        .setURL(targetUser.displayAvatarURL({ size: 256 }))
+        .setDescription(`${targetUser.username}'s avatar`)
+    );
 
-  const patrolStatusEmbed = new EmbedBuilder()
-    .setColor(isOnPatrol ? 0x2ECC71 : 0x7F8C8D)
-    .setTitle('📡 PATROL STATUS')
-    .setDescription(channelStatus)
-    .addFields(
-      { name: '⏳ Time Remaining', value: `**${remaining}**`, inline: true },
-      { name: '💰 Mission Reward', value: '**₱20,000 bCash**', inline: true },
+  const container = new ContainerBuilder()
+    .setAccentColor(accentColor)
+    .addSectionComponents(introSection)
+    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        `## 📊 MISSION PROGRESS\n` +
+        `**MISSION PROGRESS • ${percent}%**\n` +
+        `[${bar}]\n` +
+        `⏱️ **${formatDuration(progress)} / 4h 00m**\n\n` +
+        progressMessage
+      )
     )
-    .setFooter({ text: 'BARRACKS • DAILY QUEST' })
-    .setTimestamp();
+    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        `## 📡 PATROL STATUS\n` +
+        `${channelStatus}\n\n` +
+        `⏳ **Time Remaining**\n**${remaining}**\n` +
+        `💰 **Mission Reward**\n**₱20,000 bCash**`
+      )
+    )
+    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent('*BARRACKS • DAILY QUEST • Resets at 12:00 AM PHT*')
+    );
 
-  await message.reply({ embeds: [introEmbed, progressEmbed, patrolStatusEmbed] });
+  await message.reply({
+    components: [container],
+    flags: MessageFlags.IsComponentsV2,
+  });
 }
 export default {
   name: Events.MessageCreate,
