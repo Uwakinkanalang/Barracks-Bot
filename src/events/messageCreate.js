@@ -191,22 +191,22 @@ async function sendVoicePatrolProgress(message, client, targetUser = message.aut
   const isOnPatrol = Boolean(status.isInEligibleVoice && voiceChannel);
   const accentColor = isOnPatrol ? 0x2ECC71 : 0x7F8C8D;
   const channelStatus = isOnPatrol
-    ? `🟢 **In voice:** <#${voiceChannel.id}>\nProgress is being tracked automatically.`
-    : '⚪ **Not in an eligible voice channel**\nJoin a voice channel to continue your patrol.';
+    ? `🟢 In voice: <#${voiceChannel.id}>`
+    : '🔴 Not in an eligible voice channel';
   const progressMessage = percent >= 100
-    ? '🏆 **Mission complete!** Your reward is ready automatically.'
+    ? '🏆 Mission complete! Your reward is ready automatically.'
     : percent >= 75
-      ? '🔥 **Almost there, soldier!** Keep your patrol active.'
+      ? '🔥 Almost there! Keep your patrol active.'
       : percent >= 40
-        ? '💪 **Good progress!** Stay active and keep going.'
-        : '🎙️ **Your patrol has started.** Stay in voice and build your progress.';
+        ? '💪 Good progress! Keep going.'
+        : '🎙️ Stay in voice to build your progress.';
 
   const introSection = new SectionBuilder()
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(
-        `## 🎖️ DAILY QUEST • VOICE PATROL\n` +
-        `**${targetMember?.displayName || targetUser.username}'s Voice Patrol**\n` +
-        'Earn **₱20,000 bCash** for every **4 hours** of voice patrol.'
+        `## 🎖️ VOICE PATROL\n` +
+        `**${targetMember?.displayName || targetUser.username}**\n` +
+        'Earn **₱20,000 bCash** every **4 hours**.'
       )
     )
     .setThumbnailAccessory(
@@ -221,25 +221,24 @@ async function sendVoicePatrolProgress(message, client, targetUser = message.aut
     .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(
-        `## 📊 MISSION PROGRESS\n` +
         `**MISSION PROGRESS • ${percent}%**\n` +
         `[${bar}]\n` +
-        `⏱️ **${formatDuration(progress)} / 4h 00m**\n\n` +
+        `⏱️ ${formatDuration(progress)} / 4h 00m\n\n` +
         progressMessage
       )
     )
     .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(
-        `## 📡 PATROL STATUS\n` +
+        `**📡 PATROL STATUS**\n` +
         `${channelStatus}\n\n` +
-        `⏳ **Time Remaining**\n**${remaining}**\n` +
-        `💰 **Mission Reward**\n**₱20,000 bCash**`
+        `**⏳ Time Remaining** • ${remaining}\n` +
+        '**💰 Mission Reward** • ₱20,000 bCash'
       )
     )
     .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
     .addTextDisplayComponents(
-      new TextDisplayBuilder().setContent('*BARRACKS • DAILY QUEST • Resets at 12:00 AM PHT*')
+      new TextDisplayBuilder().setContent('*BARRACKS • DAILY QUEST*')
     );
 
   await message.reply({
