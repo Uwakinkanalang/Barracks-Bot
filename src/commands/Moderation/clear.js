@@ -121,7 +121,8 @@ export default {
       });
     }
 
-    const memberRoles = interaction.member?.roles?.cache;
+    const guildMember = await interaction.guild.members.fetch(interaction.user.id).catch(() => null);
+    const memberRoles = guildMember?.roles?.cache;
     const hasApprovedRole = memberRoles
       ? [...CLEAR_ACCESS_ROLE_IDS].some((roleId) => memberRoles.has(roleId))
       : false;
