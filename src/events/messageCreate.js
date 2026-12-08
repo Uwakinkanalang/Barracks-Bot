@@ -190,16 +190,21 @@ async function sendVoicePatrolProgress(message, client, targetUser = message.aut
   const voiceChannel = targetMember?.voice?.channel;
   const isOnPatrol = Boolean(status.isInEligibleVoice && voiceChannel);
   const accentColor = isOnPatrol ? 0x2ECC71 : 0x7F8C8D;
+  const isAlone = Boolean(targetMember?.voice?.channel && !isOnPatrol);
   const channelStatus = isOnPatrol
-    ? `🟢 In voice: <#${voiceChannel.id}>`
-    : '🔴 Not in an eligible voice channel';
+    ? `🟢 Group patrol: <#${voiceChannel.id}>`
+    : isAlone
+      ? `🟠 In voice, but alone: <#${voiceChannel.id}>`
+      : '🔴 Not in an eligible voice channel';
   const progressMessage = percent >= 100
     ? '🏆 Mission complete! Your reward is ready automatically.'
     : percent >= 75
       ? '🔥 Almost there! Keep your patrol active.'
       : percent >= 40
         ? '💪 Good progress! Keep going.'
-        : '🎙️ Stay in voice to build your progress.';
+        : isAlone
+        ? '👥 Join at least one other member in your voice channel to earn progress.'
+        : '🎙️ Join a voice channel with at least one other member to build progress.';
 
   const introSection = new SectionBuilder()
     .addTextDisplayComponents(
