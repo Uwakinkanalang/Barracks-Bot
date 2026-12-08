@@ -27,6 +27,13 @@ const DISABLED_COMMAND_NAMES = new Set([
     'roll',
     'search',
     'weather',
+    'claim',
+    'close',
+    'priority',
+    'gcreate',
+    'gdelete',
+    'gend',
+    'greroll',
 ]);
 
 function getSubcommandInfo(commandData) {
