@@ -213,3 +213,23 @@ export async function fetchPublicSpotifyTrack(input) {
     }
     return { id: trackId, title: metadata.title, artist: metadata.artist };
 }
+
+
+export async function resolveSpotifyShortLink(input) {
+    const value = String(input || '').trim();
+    if (!/^https?:\/\/open\.spotify\.com\/s\/[A-Za-z0-9]+(?:[/?#].*)?$/i.test(value)) return value;
+    try {
+        const response = await fetch(value, {
+            method: 'GET',
+            redirect: 'follow',
+            headers: { 'user-agent': SPOTIFY_USER_AGENT, accept: 'text/html,application/xhtml+xml' },
+            signal: AbortSignal.timeout(12000),
+        });
+        const finalUrl = response.url || '';
+        if (/^https:\/\/open\.spotify\.com\/(?:track|playlist)\/[A-Za-z0-9]+/i.test(finalUrl)) return finalUrl;
+        throw new Error('Spotify short link did not redirect to a supported public track or playlist.');
+    } catch (error) {
+        if (error.message?.includes('supported public')) throw error;
+        throw new Error('Could not resolve that Spotify short link. Please try the full Spotify track or playlist URL.');
+    }
+}
