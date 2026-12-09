@@ -193,7 +193,12 @@ class TitanBot extends Client {
             seller_wallet_after BIGINT NOT NULL,
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
           )
-        `).then(() => true).catch((error) => {
+        `).then(async () => {
+          await this.db.db.pool.query(
+            `ALTER TABLE marketplace_transfers ADD COLUMN IF NOT EXISTS platform_fee_bcash BIGINT NOT NULL DEFAULT 0`
+          );
+          return true;
+        }).catch((error) => {
           logger.error('[MARKETPLACE_API] Could not prepare transfer ledger:', error.message);
           return false;
         })
@@ -258,7 +263,7 @@ class TitanBot extends Client {
       const idempotencyKey = String(req.body?.idempotencyKey || '');
 
       if (!guildId) return res.status(503).json({ error: 'Marketplace guild is not configured' });
-      if (!/^\\d{17,20}$/.test(buyerId) || !/^\\d{17,20}$/.test(sellerId) || buyerId === sellerId) {
+      if (!/^\d{17,20}$/.test(buyerId) || !/^\d{17,20}$/.test(sellerId) || buyerId === sellerId) {
         return res.status(400).json({ error: 'Invalid buyer or seller' });
       }
       if (!Number.isSafeInteger(amount) || amount <= 0) {
@@ -313,7 +318,7 @@ class TitanBot extends Client {
         );
 
         const prior = await client.query(
-          `SELECT guild_id, buyer_id, seller_id, amount, buyer_wallet_after, seller_wallet_after
+          `SELECT guild_id, buyer_id, seller_id, amount, buyer_wallet_after, seller_wallet_after, platform_fee_bcash
            FROM marketplace_transfers WHERE idempotency_key = $1`,
           [idempotencyKey]
         );
@@ -328,7 +333,8 @@ class TitanBot extends Client {
           return res.status(200).json({
             success: true, duplicate: true,
             buyerWallet: Number(saved.buyer_wallet_after),
-            sellerWallet: Number(saved.seller_wallet_after)
+            sellerWallet: Number(saved.seller_wallet_after),
+            platformFee: Number(saved.platform_fee_bcash || 0)
           });
         }
 
@@ -351,7 +357,9 @@ class TitanBot extends Client {
           return res.status(409).json({ error: 'Insufficient wallet funds', wallet: buyerWallet });
         }
         const buyerAfter = buyerWallet - amount;
-        const sellerAfter = sellerWallet + amount;
+        const platformFee = Math.floor(amount * 0.20);
+        const sellerProceeds = amount - platformFee;
+        const sellerAfter = sellerWallet + sellerProceeds;
         if (!Number.isSafeInteger(sellerAfter)) {
           await client.query('ROLLBACK');
           return res.status(409).json({ error: 'Seller wallet would exceed the safe balance limit' });
@@ -369,9 +377,9 @@ class TitanBot extends Client {
         }
         await client.query(
           `INSERT INTO marketplace_transfers
-           (idempotency_key, guild_id, buyer_id, seller_id, amount, buyer_wallet_after, seller_wallet_after)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-          [idempotencyKey, guildId, buyerId, sellerId, amount, buyerAfter, sellerAfter]
+           (idempotency_key, guild_id, buyer_id, seller_id, amount, buyer_wallet_after, seller_wallet_after, platform_fee_bcash)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          [idempotencyKey, guildId, buyerId, sellerId, amount, buyerAfter, sellerAfter, platformFee]
         );
         await client.query('COMMIT');
         logger.info('[MARKETPLACE_API] Purchase transfer completed', {
@@ -379,7 +387,7 @@ class TitanBot extends Client {
         });
         return res.status(200).json({
           success: true, duplicate: false,
-          buyerWallet: buyerAfter, sellerWallet: sellerAfter
+          buyerWallet: buyerAfter, sellerWallet: sellerAfter, platformFee
         });
       } catch (error) {
         await client.query('ROLLBACK').catch(() => {});
