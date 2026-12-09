@@ -282,42 +282,20 @@ class TitanBot extends Client {
         return res.status(403).json({ error: 'Both buyer and seller must be members of Barracks' });
       }
 
-      // Run the same legacy-account migration and normalization used by b!bcash before locking balances.
-      await Promise.all([
+      // Read the same global economy records used by b!bcash. These are the authoritative wallets.
+      const [buyerEconomy, sellerEconomy] = await Promise.all([
         getEconomyData(this, guildId, buyerId),
         getEconomyData(this, guildId, sellerId)
       ]);
+      for (const [userId, account] of [[buyerId, buyerEconomy], [sellerId, sellerEconomy]]) {
+        if (!Number.isSafeInteger(Number(account?.wallet)) || Number(account.wallet) < 0) {
+          return res.status(500).json({ error: 'Could not read a valid Barracks wallet for ' + userId });
+        }
+      }
       const pool = this.db.db.pool;
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
-        await client.query(
-          `INSERT INTO guilds (id, created_at) VALUES ($1, CURRENT_TIMESTAMP)
-           ON CONFLICT (id) DO NOTHING`,
-          [guildId]
-        );
-        for (const userId of [buyerId, sellerId]) {
-          await client.query(
-            `INSERT INTO users (id, created_at) VALUES ($1, CURRENT_TIMESTAMP)
-             ON CONFLICT (id) DO NOTHING`,
-            [userId]
-          );
-          await client.query(
-            `INSERT INTO economy (guild_id, user_id, balance, bank, data, updated_at)
-             VALUES ($1, $2, 0, 0, '{"wallet":0,"bank":0}'::jsonb, CURRENT_TIMESTAMP)
-             ON CONFLICT (guild_id, user_id) DO NOTHING`,
-            [guildId, userId]
-          );
-        }
-        const accounts = await client.query(
-          `SELECT user_id, data, balance
-           FROM economy
-           WHERE guild_id = $1 AND user_id = ANY($2::varchar[])
-           ORDER BY user_id
-           FOR UPDATE`,
-          [guildId, [buyerId, sellerId]]
-        );
-
         const prior = await client.query(
           `SELECT guild_id, buyer_id, seller_id, amount, buyer_wallet_after, seller_wallet_after, platform_fee_bcash
            FROM marketplace_transfers WHERE idempotency_key = $1`,
@@ -339,6 +317,42 @@ class TitanBot extends Client {
           });
         }
 
+        await client.query(
+          `INSERT INTO guilds (id, created_at) VALUES ($1, CURRENT_TIMESTAMP)
+           ON CONFLICT (id) DO NOTHING`,
+          [guildId]
+        );
+        for (const [userId, account] of [[buyerId, buyerEconomy], [sellerId, sellerEconomy]]) {
+          await client.query(
+            `INSERT INTO users (id, created_at) VALUES ($1, CURRENT_TIMESTAMP)
+             ON CONFLICT (id) DO NOTHING`,
+            [userId]
+          );
+          const wallet = Number(account.wallet);
+          const accountJson = JSON.stringify(account);
+          await client.query(
+            `INSERT INTO economy (guild_id, user_id, balance, bank, data, updated_at)
+             VALUES ($1, $2, $3, $4, $5::jsonb, CURRENT_TIMESTAMP)
+             ON CONFLICT (guild_id, user_id) DO UPDATE
+             SET balance = EXCLUDED.balance, bank = EXCLUDED.bank,
+                 data = EXCLUDED.data, updated_at = CURRENT_TIMESTAMP`,
+            [guildId, userId, wallet, Number(account.bank) || 0, accountJson]
+          );
+          await client.query(
+            `INSERT INTO temp_data (key, value, expires_at)
+             VALUES ($1, $2::jsonb, NULL)
+             ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, expires_at = NULL`,
+            [`global:economy:${userId}`, accountJson]
+          );
+        }
+        const accounts = await client.query(
+          `SELECT user_id, data, balance
+           FROM economy
+           WHERE guild_id = $1 AND user_id = ANY($2::varchar[])
+           ORDER BY user_id
+           FOR UPDATE`,
+          [guildId, [buyerId, sellerId]]
+        );
         const byId = new Map(accounts.rows.map((row) => [row.user_id, row]));
         const buyer = byId.get(buyerId);
         const seller = byId.get(sellerId);
@@ -347,12 +361,8 @@ class TitanBot extends Client {
           return res.status(404).json({ error: 'Buyer or seller has no Barracks economy account yet' });
         }
 
-        const readWallet = (row) => {
-          const value = row.data && typeof row.data === 'object' ? Number(row.data.wallet) : NaN;
-          return Number.isSafeInteger(value) && value >= 0 ? value : Math.max(0, Number(row.balance) || 0);
-        };
-        const buyerWallet = readWallet(buyer);
-        const sellerWallet = readWallet(seller);
+        const buyerWallet = Number(buyer.data?.wallet ?? buyer.balance);
+        const sellerWallet = Number(seller.data?.wallet ?? seller.balance);
         if (buyerWallet < amount) {
           await client.query('ROLLBACK');
           return res.status(409).json({ error: 'Insufficient wallet funds', wallet: buyerWallet });
@@ -374,6 +384,12 @@ class TitanBot extends Client {
                  updated_at = NOW()
              WHERE guild_id = $1 AND user_id = $2`,
             [guildId, userId, nextWallet]
+          );
+          await client.query(
+            `UPDATE temp_data
+             SET value = jsonb_set(COALESCE(value, '{}'::jsonb), '{wallet}', to_jsonb($2::bigint), true)
+             WHERE key = $1`,
+            [`global:economy:${userId}`, nextWallet]
           );
         }
         await client.query(
