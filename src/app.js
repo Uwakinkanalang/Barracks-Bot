@@ -222,9 +222,14 @@ class TitanBot extends Client {
       const userId = String(req.params.discordId || '');
       if (!guildId) return res.status(503).json({ error: 'Marketplace guild is not configured' });
       if (!/^\\d{17,20}$/.test(userId)) return res.status(400).json({ error: 'Invalid Discord user ID' });
+      let member;
       try {
-        const member = await this.guilds.cache.get(guildId).members.fetch(userId);
-        if (!member || member.user.bot) return res.status(403).json({ error: 'Barracks members only' });
+        member = await this.guilds.cache.get(guildId).members.fetch(userId);
+      } catch {
+        return res.status(403).json({ error: 'Barracks members only' });
+      }
+      if (!member || member.user.bot) return res.status(403).json({ error: 'Barracks members only' });
+      try {
         const result = await this.db.db.pool.query(
           `SELECT data, balance FROM economy WHERE guild_id = $1 AND user_id = $2`,
           [guildId, userId]
