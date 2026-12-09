@@ -7,6 +7,7 @@ import { timingSafeEqual } from 'node:crypto';
 
 import config from './config/application.js';
 import { initializeDatabase } from './utils/database.js';
+import { getEconomyData } from './utils/economy.js';
 import { getGuildConfig } from './services/config/guildConfig.js';
 import { getServerCounters, saveServerCounters, updateCounter } from './services/serverstatsService.js';
 import { logger, startupLog, shutdownLog } from './utils/logger.js';
@@ -235,16 +236,11 @@ class TitanBot extends Client {
       }
       if (!member || member.user.bot) return res.status(403).json({ error: 'Barracks members only' });
       try {
-        const result = await this.db.db.pool.query(
-          `SELECT data, balance FROM economy WHERE guild_id = $1 AND user_id = $2`,
-          [guildId, userId]
-        );
-        if (!result.rows.length) return res.status(200).json({ discordId: userId, wallet: 0 });
-        const row = result.rows[0];
-        const storedWallet = row.data && typeof row.data === 'object' ? Number(row.data.wallet) : NaN;
-        const wallet = Number.isSafeInteger(storedWallet) && storedWallet >= 0
-          ? storedWallet
-          : Math.max(0, Number(row.balance) || 0);
+        const economy = await getEconomyData(this, guildId, userId);
+        const wallet = Number(economy?.wallet);
+        if (!Number.isSafeInteger(wallet) || wallet < 0) {
+          return res.status(500).json({ error: 'Could not read wallet balance' });
+        }
         return res.status(200).json({ discordId: userId, wallet });
       } catch (error) {
         logger.error('[MARKETPLACE_API] Balance lookup failed:', error.message);
@@ -286,6 +282,11 @@ class TitanBot extends Client {
         return res.status(403).json({ error: 'Both buyer and seller must be members of Barracks' });
       }
 
+      // Run the same legacy-account migration and normalization used by b!bcash before locking balances.
+      await Promise.all([
+        getEconomyData(this, guildId, buyerId),
+        getEconomyData(this, guildId, sellerId)
+      ]);
       const pool = this.db.db.pool;
       const client = await pool.connect();
       try {
