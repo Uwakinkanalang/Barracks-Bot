@@ -240,8 +240,11 @@ class TitanBot extends Client {
         }
         if (!Array.isArray(clans)) clans = [];
         const clan = clans.find(item =>
-          item?.status === 'approved' && Array.isArray(item.memberIds) &&
-          item.memberIds.map(String).includes(userId)
+          item?.status === 'approved' && (
+            String(item.leaderId || '') === userId ||
+            String(item.viceLeaderId || '') === userId ||
+            (Array.isArray(item.memberIds) && item.memberIds.map(String).includes(userId))
+          )
         );
         if (!clan) return res.json({ clan: null });
         const role = String(clan.leaderId || '') === userId
