@@ -357,8 +357,8 @@ class TitanBot extends Client {
           return res.status(409).json({ error: 'Insufficient wallet funds', wallet: buyerWallet });
         }
         const buyerAfter = buyerWallet - amount;
-        const platformFee = Math.floor(amount * 0.20);
-        const sellerProceeds = amount - platformFee;
+        const platformFee = 0;
+        const sellerProceeds = amount;
         const sellerAfter = sellerWallet + sellerProceeds;
         if (!Number.isSafeInteger(sellerAfter)) {
           await client.query('ROLLBACK');
