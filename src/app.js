@@ -3,6 +3,7 @@ import { Client, Collection, GatewayIntentBits, Partials } from 'discord.js';
 import { REST } from '@discordjs/rest';
 import express from 'express';
 import cron from 'node-cron';
+import { timingSafeEqual } from 'node:crypto';
 
 import config from './config/application.js';
 import { initializeDatabase } from './utils/database.js';
@@ -176,6 +177,180 @@ class TitanBot extends Client {
     app.use(express.json({ limit: '10kb' }));
     app.use(express.urlencoded({ extended: false, limit: '10kb' }));
     registerDashboardRoutes(app, this);
+
+    // Private service-to-service API for Barracks Friends Market.
+    // It never accepts browser requests or client-supplied balances.
+    const marketplaceSecret = process.env.MARKETPLACE_API_SECRET || '';
+    const marketplaceTableReady = this.db?.db?.pool
+      ? this.db.db.pool.query(`
+          CREATE TABLE IF NOT EXISTS marketplace_transfers (
+            idempotency_key VARCHAR(128) PRIMARY KEY,
+            guild_id VARCHAR(20) NOT NULL,
+            buyer_id VARCHAR(20) NOT NULL,
+            seller_id VARCHAR(20) NOT NULL,
+            amount BIGINT NOT NULL CHECK (amount > 0),
+            buyer_wallet_after BIGINT NOT NULL,
+            seller_wallet_after BIGINT NOT NULL,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          )
+        `).then(() => true).catch((error) => {
+          logger.error('[MARKETPLACE_API] Could not prepare transfer ledger:', error.message);
+          return false;
+        })
+      : Promise.resolve(false);
+
+    const authenticateMarketplace = (req) => {
+      const supplied = String(req.headers.authorization || '').replace(/^Bearer\\s+/i, '');
+      if (!marketplaceSecret || !supplied) return false;
+      const expectedBuffer = Buffer.from(marketplaceSecret);
+      const suppliedBuffer = Buffer.from(supplied);
+      return expectedBuffer.length === suppliedBuffer.length &&
+        timingSafeEqual(expectedBuffer, suppliedBuffer);
+    };
+
+    const resolveMarketplaceGuild = () => {
+      const configured = process.env.MARKETPLACE_GUILD_ID;
+      if (configured && this.guilds.cache.has(configured)) return configured;
+      if (!configured && this.guilds.cache.size === 1) return this.guilds.cache.first().id;
+      return null;
+    };
+
+    app.get('/internal/marketplace/balance/:discordId', async (req, res) => {
+      if (!authenticateMarketplace(req)) return res.sendStatus(401);
+      if (!await marketplaceTableReady) return res.status(503).json({ error: 'Marketplace database unavailable' });
+      const guildId = resolveMarketplaceGuild();
+      const userId = String(req.params.discordId || '');
+      if (!guildId) return res.status(503).json({ error: 'Marketplace guild is not configured' });
+      if (!/^\\d{17,20}$/.test(userId)) return res.status(400).json({ error: 'Invalid Discord user ID' });
+      try {
+        const result = await this.db.db.pool.query(
+          `SELECT data, balance FROM economy WHERE guild_id = $1 AND user_id = $2`,
+          [guildId, userId]
+        );
+        if (!result.rows.length) return res.status(200).json({ discordId: userId, wallet: 0 });
+        const row = result.rows[0];
+        const storedWallet = row.data && typeof row.data === 'object' ? Number(row.data.wallet) : NaN;
+        const wallet = Number.isSafeInteger(storedWallet) && storedWallet >= 0
+          ? storedWallet
+          : Math.max(0, Number(row.balance) || 0);
+        return res.status(200).json({ discordId: userId, wallet });
+      } catch (error) {
+        logger.error('[MARKETPLACE_API] Balance lookup failed:', error.message);
+        return res.status(500).json({ error: 'Could not read wallet balance' });
+      }
+    });
+
+    app.post('/internal/marketplace/transfer', async (req, res) => {
+      if (!authenticateMarketplace(req)) return res.sendStatus(401);
+      if (!await marketplaceTableReady) return res.status(503).json({ error: 'Marketplace database unavailable' });
+
+      const guildId = resolveMarketplaceGuild();
+      const buyerId = String(req.body?.buyerId || '');
+      const sellerId = String(req.body?.sellerId || '');
+      const amount = Number(req.body?.amount);
+      const idempotencyKey = String(req.body?.idempotencyKey || '');
+
+      if (!guildId) return res.status(503).json({ error: 'Marketplace guild is not configured' });
+      if (!/^\\d{17,20}$/.test(buyerId) || !/^\\d{17,20}$/.test(sellerId) || buyerId === sellerId) {
+        return res.status(400).json({ error: 'Invalid buyer or seller' });
+      }
+      if (!Number.isSafeInteger(amount) || amount <= 0) {
+        return res.status(400).json({ error: 'Invalid purchase amount' });
+      }
+      if (!/^[A-Za-z0-9:_-]{8,128}$/.test(idempotencyKey)) {
+        return res.status(400).json({ error: 'Invalid idempotency key' });
+      }
+
+      const pool = this.db.db.pool;
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const accounts = await client.query(
+          `SELECT user_id, data, balance
+           FROM economy
+           WHERE guild_id = $1 AND user_id = ANY($2::varchar[])
+           ORDER BY user_id
+           FOR UPDATE`,
+          [guildId, [buyerId, sellerId]]
+        );
+
+        const prior = await client.query(
+          `SELECT guild_id, buyer_id, seller_id, amount, buyer_wallet_after, seller_wallet_after
+           FROM marketplace_transfers WHERE idempotency_key = $1`,
+          [idempotencyKey]
+        );
+        if (prior.rows.length) {
+          const saved = prior.rows[0];
+          if (saved.guild_id !== guildId || saved.buyer_id !== buyerId ||
+              saved.seller_id !== sellerId || Number(saved.amount) !== amount) {
+            await client.query('ROLLBACK');
+            return res.status(409).json({ error: 'Idempotency key already used for a different transfer' });
+          }
+          await client.query('COMMIT');
+          return res.status(200).json({
+            success: true, duplicate: true,
+            buyerWallet: Number(saved.buyer_wallet_after),
+            sellerWallet: Number(saved.seller_wallet_after)
+          });
+        }
+
+        const byId = new Map(accounts.rows.map((row) => [row.user_id, row]));
+        const buyer = byId.get(buyerId);
+        const seller = byId.get(sellerId);
+        if (!buyer || !seller) {
+          await client.query('ROLLBACK');
+          return res.status(404).json({ error: 'Buyer or seller has no Barracks economy account yet' });
+        }
+
+        const readWallet = (row) => {
+          const value = row.data && typeof row.data === 'object' ? Number(row.data.wallet) : NaN;
+          return Number.isSafeInteger(value) && value >= 0 ? value : Math.max(0, Number(row.balance) || 0);
+        };
+        const buyerWallet = readWallet(buyer);
+        const sellerWallet = readWallet(seller);
+        if (buyerWallet < amount) {
+          await client.query('ROLLBACK');
+          return res.status(409).json({ error: 'Insufficient wallet funds', wallet: buyerWallet });
+        }
+        const buyerAfter = buyerWallet - amount;
+        const sellerAfter = sellerWallet + amount;
+        if (!Number.isSafeInteger(sellerAfter)) {
+          await client.query('ROLLBACK');
+          return res.status(409).json({ error: 'Seller wallet would exceed the safe balance limit' });
+        }
+
+        for (const [userId, nextWallet] of [[buyerId, buyerAfter], [sellerId, sellerAfter]]) {
+          await client.query(
+            `UPDATE economy
+             SET balance = $3,
+                 data = jsonb_set(COALESCE(data, '{}'::jsonb), '{wallet}', to_jsonb($3::bigint), true),
+                 updated_at = NOW()
+             WHERE guild_id = $1 AND user_id = $2`,
+            [guildId, userId, nextWallet]
+          );
+        }
+        await client.query(
+          `INSERT INTO marketplace_transfers
+           (idempotency_key, guild_id, buyer_id, seller_id, amount, buyer_wallet_after, seller_wallet_after)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [idempotencyKey, guildId, buyerId, sellerId, amount, buyerAfter, sellerAfter]
+        );
+        await client.query('COMMIT');
+        logger.info('[MARKETPLACE_API] Purchase transfer completed', {
+          guildId, buyerId, sellerId, amount, idempotencyKey
+        });
+        return res.status(200).json({
+          success: true, duplicate: false,
+          buyerWallet: buyerAfter, sellerWallet: sellerAfter
+        });
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        logger.error('[MARKETPLACE_API] Purchase transfer failed:', error.message);
+        return res.status(500).json({ error: 'Purchase transfer failed safely; no transfer was committed' });
+      } finally {
+        client.release();
+      }
+    });
 
     // Serve the Barracks-Bot website from the same Express service.
     app.use(express.static(new URL('../public/', import.meta.url).pathname));
