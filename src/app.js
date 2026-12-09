@@ -221,6 +221,34 @@ class TitanBot extends Client {
       return null;
     };
 
+    app.get('/internal/marketplace/members', async (req, res) => {
+      if (!authenticateMarketplace(req)) return res.sendStatus(401);
+      const guildId = resolveMarketplaceGuild();
+      if (!guildId) return res.status(503).json({ error: 'Marketplace guild is not configured' });
+      const after = String(req.query.after || '');
+      if (after && !/^\\d{17,20}$/.test(after)) return res.status(400).json({ error: 'Invalid member cursor' });
+      try {
+        const guild = this.guilds.cache.get(guildId);
+        if (!guild) return res.status(503).json({ error: 'Barracks guild is unavailable' });
+        const members = await guild.members.list({ limit: 1000, ...(after ? { after } : {}) });
+        const users = [...members.values()]
+          .filter(member => !member.user.bot)
+          .map(member => ({
+            discordId: member.user.id,
+            username: member.user.username,
+            displayName: member.user.globalName || member.user.username,
+            avatarUrl: member.user.avatar
+              ? 'https://cdn.discordapp.com/avatars/' + member.user.id + '/' + member.user.avatar + '.png?size=128'
+              : null
+          }));
+        const last = [...members.keys()].at(-1) || null;
+        return res.json({ members: users, nextAfter: members.size === 1000 ? last : null });
+      } catch (error) {
+        logger.error('[MARKETPLACE_API] Member sync lookup failed:', error.message);
+        return res.status(500).json({ error: 'Could not retrieve Barracks members' });
+      }
+    });
+
     app.get('/internal/marketplace/clan/:discordId', async (req, res) => {
       if (!authenticateMarketplace(req)) return res.sendStatus(401);
       const guildId = resolveMarketplaceGuild();
