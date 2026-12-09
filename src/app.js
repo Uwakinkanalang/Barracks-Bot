@@ -221,6 +221,46 @@ class TitanBot extends Client {
       return null;
     };
 
+    app.get('/internal/marketplace/clan/:discordId', async (req, res) => {
+      if (!authenticateMarketplace(req)) return res.sendStatus(401);
+      const guildId = resolveMarketplaceGuild();
+      const userId = String(req.params.discordId || '');
+      if (!guildId) return res.status(503).json({ error: 'Marketplace guild is not configured' });
+      if (!/^\\d{17,20}$/.test(userId)) return res.status(400).json({ error: 'Invalid Discord user ID' });
+      try {
+        const member = await this.guilds.cache.get(guildId).members.fetch(userId).catch(() => null);
+        if (!member || member.user.bot) return res.status(403).json({ error: 'Barracks members only' });
+        const stored = await this.db.db.pool.query(
+          'SELECT value FROM temp_data WHERE key = $1 LIMIT 1',
+          [`guild:${guildId}:clans`]
+        );
+        let clans = stored.rows[0]?.value ?? [];
+        if (typeof clans === 'string') {
+          try { clans = JSON.parse(clans); } catch { clans = []; }
+        }
+        if (!Array.isArray(clans)) clans = [];
+        const clan = clans.find(item =>
+          item?.status === 'approved' && Array.isArray(item.memberIds) &&
+          item.memberIds.map(String).includes(userId)
+        );
+        if (!clan) return res.json({ clan: null });
+        const role = String(clan.leaderId || '') === userId
+          ? 'Leader'
+          : String(clan.viceLeaderId || '') === userId ? 'Vice Leader' : 'Member';
+        return res.json({
+          clan: {
+            id: String(clan.id || ''),
+            name: String(clan.name || ''),
+            tag: String(clan.tag || ''),
+            role
+          }
+        });
+      } catch (error) {
+        logger.error('[MARKETPLACE_API] Clan lookup failed:', error.message);
+        return res.status(500).json({ error: 'Could not load clan membership' });
+      }
+    });
+
     app.get('/internal/marketplace/balance/:discordId', async (req, res) => {
       if (!authenticateMarketplace(req)) return res.sendStatus(401);
       if (!await marketplaceTableReady) return res.status(503).json({ error: 'Marketplace database unavailable' });
