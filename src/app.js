@@ -221,7 +221,7 @@ class TitanBot extends Client {
       const guildId = resolveMarketplaceGuild();
       const userId = String(req.params.discordId || '');
       if (!guildId) return res.status(503).json({ error: 'Marketplace guild is not configured' });
-      if (!/^\d{17,20}$/g.test(userId)) return res.status(400).json({ error: 'Invalid Discord user ID' });
+      if (!/^\d{17,20}$/.test(userId)) return res.status(400).json({ error: 'Invalid Discord user ID' });
       let member;
       try {
         member = await this.guilds.cache.get(guildId).members.fetch(userId);
