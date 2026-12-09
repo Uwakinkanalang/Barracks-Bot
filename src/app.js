@@ -223,6 +223,8 @@ class TitanBot extends Client {
       if (!guildId) return res.status(503).json({ error: 'Marketplace guild is not configured' });
       if (!/^\\d{17,20}$/.test(userId)) return res.status(400).json({ error: 'Invalid Discord user ID' });
       try {
+        const member = await this.guilds.cache.get(guildId).members.fetch(userId);
+        if (!member || member.user.bot) return res.status(403).json({ error: 'Barracks members only' });
         const result = await this.db.db.pool.query(
           `SELECT data, balance FROM economy WHERE guild_id = $1 AND user_id = $2`,
           [guildId, userId]
@@ -261,10 +263,41 @@ class TitanBot extends Client {
         return res.status(400).json({ error: 'Invalid idempotency key' });
       }
 
+      try {
+        const guild = this.guilds.cache.get(guildId);
+        const [buyerMember, sellerMember] = await Promise.all([
+          guild.members.fetch(buyerId),
+          guild.members.fetch(sellerId)
+        ]);
+        if (!buyerMember || !sellerMember || buyerMember.user.bot || sellerMember.user.bot) {
+          return res.status(403).json({ error: 'Barracks members only' });
+        }
+      } catch {
+        return res.status(403).json({ error: 'Both buyer and seller must be members of Barracks' });
+      }
+
       const pool = this.db.db.pool;
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
+        await client.query(
+          `INSERT INTO guilds (id, created_at) VALUES ($1, CURRENT_TIMESTAMP)
+           ON CONFLICT (id) DO NOTHING`,
+          [guildId]
+        );
+        for (const userId of [buyerId, sellerId]) {
+          await client.query(
+            `INSERT INTO users (id, created_at) VALUES ($1, CURRENT_TIMESTAMP)
+             ON CONFLICT (id) DO NOTHING`,
+            [userId]
+          );
+          await client.query(
+            `INSERT INTO economy (guild_id, user_id, balance, bank, data, updated_at)
+             VALUES ($1, $2, 0, 0, '{"wallet":0,"bank":0}'::jsonb, CURRENT_TIMESTAMP)
+             ON CONFLICT (guild_id, user_id) DO NOTHING`,
+            [guildId, userId]
+          );
+        }
         const accounts = await client.query(
           `SELECT user_id, data, balance
            FROM economy
