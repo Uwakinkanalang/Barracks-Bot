@@ -226,7 +226,7 @@ class TitanBot extends Client {
       const guildId = resolveMarketplaceGuild();
       if (!guildId) return res.status(503).json({ error: 'Marketplace guild is not configured' });
       const after = String(req.query.after || '');
-      if (after && !/^\\d{17,20}$/.test(after)) return res.status(400).json({ error: 'Invalid member cursor' });
+      if (after && !/^\d{17,20}$/.test(after)) return res.status(400).json({ error: 'Invalid member cursor' });
       try {
         const guild = this.guilds.cache.get(guildId);
         if (!guild) return res.status(503).json({ error: 'Barracks guild is unavailable' });
