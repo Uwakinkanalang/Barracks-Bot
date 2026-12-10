@@ -420,7 +420,14 @@ class TitanBot extends Client {
         let walletAfter = wallet;
         let response;
         if (game === 'bmine' && action === 'start') {
-          if (bet > wallet) { await client.query('ROLLBACK'); return res.status(409).json({error:'Insufficient bCash.',wallet}); }
+          const expiredRounds = await client.query("SELECT id,bet,revealed FROM bgames_mine_rounds WHERE user_id=$1 AND status='active' AND expires_at<=NOW() FOR UPDATE",[userId]);
+          for (const expired of expiredRounds.rows) {
+            const safeCount = Array.isArray(expired.revealed) ? expired.revealed.length : 0;
+            const expiredPayout = safeCount ? Math.floor(Number(expired.bet) * mineMultiplier(safeCount)) : Number(expired.bet);
+            walletAfter += expiredPayout;
+            await client.query("UPDATE bgames_mine_rounds SET status='expired',payout=$2,updated_at=NOW() WHERE id=$1",[expired.id,expiredPayout]);
+          }
+          if (bet > walletAfter) { await client.query('ROLLBACK'); return res.status(409).json({error:'Insufficient bCash.',wallet:walletAfter}); }
           const active = await client.query("SELECT id FROM bgames_mine_rounds WHERE user_id=$1 AND status='active' AND expires_at>NOW() FOR UPDATE",[userId]);
           if (active.rows.length) { await client.query('ROLLBACK'); return res.status(409).json({error:'You already have an active B-Mine round.'}); }
           const mines = new Set();
