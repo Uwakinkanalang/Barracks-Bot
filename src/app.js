@@ -618,6 +618,126 @@ class TitanBot extends Client {
       } finally { client.release(); }
     });
 
+
+    // Escrowed two-player B-Chess friendly-match wagers. Both stakes are debited
+    // atomically when the invited opponent accepts; settlement is idempotent.
+    app.post('/internal/bgames/chess-bet', async (req, res) => {
+      if (!authenticateMarketplace(req)) return res.sendStatus(401);
+      if (!await marketplaceTableReady) return res.status(503).json({ error: 'Barracks wager database unavailable' });
+      const guildId = resolveMarketplaceGuild();
+      const roomCode = String(req.body?.roomCode || '').toUpperCase();
+      const action = String(req.body?.action || '');
+      const whiteId = String(req.body?.whiteId || '');
+      const blackId = String(req.body?.blackId || '');
+      const bet = Number(req.body?.bet);
+      const result = String(req.body?.result || '');
+      if (!guildId) return res.status(503).json({ error: 'Barracks guild is not configured' });
+      if (!/^[A-HJ-NP-Z2-9]{6}$/.test(roomCode) || !/^\d{17,20}$/.test(whiteId) || !/^\d{17,20}$/.test(blackId) || whiteId === blackId) return res.status(400).json({ error: 'Invalid chess wager players or room.' });
+      if (!['hold','settle','refund'].includes(action)) return res.status(400).json({ error: 'Invalid chess wager action.' });
+      if (action === 'hold' && (!Number.isSafeInteger(bet) || bet < 100 || bet > 250000)) return res.status(400).json({ error: 'Each player must wager between 100 and 250,000 bCash.' });
+      if (action === 'settle' && !['1-0','0-1','½–½'].includes(result)) return res.status(400).json({ error: 'Invalid chess result.' });
+
+      const guild = this.guilds.cache.get(guildId);
+      if (!guild) return res.status(503).json({ error: 'Barracks guild is unavailable' });
+      const pool = this.db.db.pool;
+      const loadMember = async (id) => {
+        let member = guild.members.cache.get(id);
+        if (!member) { try { member = await guild.members.fetch(id); } catch { return null; } }
+        return member && !member.user.bot ? member : null;
+      };
+      const updateWallet = async (client, id, delta) => {
+        const key = 'global:economy:' + id;
+        await client.query('INSERT INTO guilds (id,created_at) VALUES ($1,NOW()) ON CONFLICT (id) DO NOTHING',[guildId]);
+        await client.query('INSERT INTO users (id,created_at) VALUES ($1,NOW()) ON CONFLICT (id) DO NOTHING',[id]);
+        const economy = await client.query('SELECT data,balance FROM economy WHERE guild_id=$1 AND user_id=$2 FOR UPDATE',[guildId,id]);
+        if (!economy.rows.length) throw new Error('Could not load a chess player wallet.');
+        await client.query('INSERT INTO temp_data (key,value,expires_at) VALUES ($1,$2::jsonb,NULL) ON CONFLICT (key) DO NOTHING',[key,JSON.stringify(economy.rows[0].data || {})]);
+        const temp = await client.query('SELECT value FROM temp_data WHERE key=$1 FOR UPDATE',[key]);
+        const stored = temp.rows[0]?.value || economy.rows[0].data || {};
+        const wallet = Number(stored.wallet ?? economy.rows[0].balance);
+        if (!Number.isSafeInteger(wallet) || wallet < 0 || !Number.isSafeInteger(wallet + delta) || wallet + delta < 0) throw new Error(delta < 0 ? 'One of the players does not have enough bCash.' : 'Invalid chess wager payout.');
+        const next = wallet + delta;
+        await client.query("UPDATE economy SET balance=$3,data=jsonb_set(COALESCE(data,'{}'::jsonb),'{wallet}',to_jsonb($3::bigint),true),updated_at=NOW() WHERE guild_id=$1 AND user_id=$2",[guildId,id,next]);
+        await client.query("UPDATE temp_data SET value=jsonb_set(COALESCE(value,'{}'::jsonb),'{wallet}',to_jsonb($2::bigint),true),expires_at=NULL WHERE key=$1",[key,next]);
+        return next;
+      };
+
+      try {
+        if (action === 'hold') {
+          const [whiteMember,blackMember] = await Promise.all([loadMember(whiteId),loadMember(blackId)]);
+          if (!whiteMember || !blackMember) return res.status(403).json({ error: 'Both chess players must be members of Barracks to wager bCash.' });
+          const [whiteAccount,blackAccount] = await Promise.all([getEconomyData(this,guildId,whiteId),getEconomyData(this,guildId,blackId)]);
+          if (!Number.isSafeInteger(Number(whiteAccount?.wallet)) || !Number.isSafeInteger(Number(blackAccount?.wallet))) return res.status(503).json({ error: 'Could not load both Barracks wallets.' });
+          const client = await pool.connect();
+          try {
+            await client.query('BEGIN');
+            await client.query("CREATE TABLE IF NOT EXISTS bgames_chess_bets (room_code VARCHAR(6) PRIMARY KEY,white_id TEXT NOT NULL,black_id TEXT NOT NULL,bet BIGINT NOT NULL,status TEXT NOT NULL DEFAULT 'held',settlement JSONB,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+            const prior = await client.query('SELECT white_id,black_id,bet,status,settlement FROM bgames_chess_bets WHERE room_code=$1 FOR UPDATE',[roomCode]);
+            if (prior.rows.length) {
+              const saved = prior.rows[0];
+              if (saved.white_id !== whiteId || saved.black_id !== blackId || Number(saved.bet) !== bet) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'This chess room already has a different wager.' }); }
+              if (saved.status === 'held') { await client.query('COMMIT'); return res.json({ success:true,held:true,duplicate:true,bet }); }
+              await client.query('ROLLBACK'); return res.status(409).json({ error: 'This chess wager has already been settled.' });
+            }
+            // Lock both economy rows in deterministic order to avoid deadlocks.
+            const ids = [whiteId,blackId].sort();
+            for (const id of ids) {
+              await client.query('INSERT INTO guilds (id,created_at) VALUES ($1,NOW()) ON CONFLICT (id) DO NOTHING',[guildId]);
+              await client.query('INSERT INTO users (id,created_at) VALUES ($1,NOW()) ON CONFLICT (id) DO NOTHING',[id]);
+              await client.query('INSERT INTO economy (guild_id,user_id,balance,bank,data,updated_at) VALUES ($1,$2,0,0,$3::jsonb,NOW()) ON CONFLICT (guild_id,user_id) DO NOTHING',[guildId,id,JSON.stringify(id===whiteId?whiteAccount:blackAccount)]);
+            }
+            for (const id of ids) {
+              const key='global:economy:'+id;
+              const row=await client.query('SELECT data,balance FROM economy WHERE guild_id=$1 AND user_id=$2 FOR UPDATE',[guildId,id]);
+              await client.query('INSERT INTO temp_data (key,value,expires_at) VALUES ($1,$2::jsonb,NULL) ON CONFLICT (key) DO NOTHING',[key,JSON.stringify(row.rows[0]?.data || {})]);
+              const temp=await client.query('SELECT value FROM temp_data WHERE key=$1 FOR UPDATE',[key]);
+              const wallet=Number((temp.rows[0]?.value || row.rows[0]?.data || {}).wallet ?? row.rows[0]?.balance);
+              if (!Number.isSafeInteger(wallet) || wallet < bet) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'Both players need at least '+bet.toLocaleString('en-US')+' bCash to start this wager.' }); }
+            }
+            for (const id of ids) await updateWallet(client,id,-bet);
+            await client.query("INSERT INTO bgames_chess_bets(room_code,white_id,black_id,bet,status) VALUES($1,$2,$3,$4,'held')",[roomCode,whiteId,blackId,bet]);
+            await client.query('COMMIT');
+            return res.json({ success:true,held:true,bet,pot:bet*2 });
+          } catch (error) { await client.query('ROLLBACK').catch(()=>{}); throw error; }
+          finally { client.release(); }
+        }
+
+        const client = await pool.connect();
+        try {
+          await client.query('BEGIN');
+          await client.query("CREATE TABLE IF NOT EXISTS bgames_chess_bets (room_code VARCHAR(6) PRIMARY KEY,white_id TEXT NOT NULL,black_id TEXT NOT NULL,bet BIGINT NOT NULL,status TEXT NOT NULL DEFAULT 'held',settlement JSONB,created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+          const found=await client.query('SELECT white_id,black_id,bet,status,settlement FROM bgames_chess_bets WHERE room_code=$1 FOR UPDATE',[roomCode]);
+          if (!found.rows.length) { await client.query('COMMIT'); return res.json({ success:true,settled:false,bet:0 }); }
+          const row=found.rows[0];
+          if (row.white_id!==whiteId || row.black_id!==blackId) { await client.query('ROLLBACK'); return res.status(409).json({ error:'Chess wager player mismatch.' }); }
+          if (row.status==='settled') { await client.query('COMMIT'); return res.json({ success:true,settled:true,duplicate:true,...(row.settlement||{}) }); }
+          const amount=Number(row.bet);
+          let whiteCredit=0,blackCredit=0,outcome='refunded';
+          if (action==='settle' && result==='1-0') { whiteCredit=amount*2; outcome='white-won'; }
+          else if (action==='settle' && result==='0-1') { blackCredit=amount*2; outcome='black-won'; }
+          else { whiteCredit=amount; blackCredit=amount; }
+          const ids=[whiteId,blackId].sort();
+          for (const id of ids) {
+            const key='global:economy:'+id;
+            const rowWallet=await client.query('SELECT data,balance FROM economy WHERE guild_id=$1 AND user_id=$2 FOR UPDATE',[guildId,id]);
+            if (!rowWallet.rows.length) throw new Error('Could not load a chess player wallet for payout.');
+            await client.query('INSERT INTO temp_data (key,value,expires_at) VALUES ($1,$2::jsonb,NULL) ON CONFLICT (key) DO NOTHING',[key,JSON.stringify(rowWallet.rows[0].data||{})]);
+            await client.query('SELECT value FROM temp_data WHERE key=$1 FOR UPDATE',[key]);
+          }
+          if (whiteCredit) await updateWallet(client,whiteId,whiteCredit);
+          if (blackCredit) await updateWallet(client,blackId,blackCredit);
+          const settlement={outcome,bet:amount,whitePayout:whiteCredit,blackPayout:blackCredit,pot:amount*2};
+          await client.query("UPDATE bgames_chess_bets SET status='settled',settlement=$2::jsonb,updated_at=NOW() WHERE room_code=$1",[roomCode,JSON.stringify(settlement)]);
+          await client.query('COMMIT');
+          return res.json({ success:true,settled:true,...settlement });
+        } catch (error) { await client.query('ROLLBACK').catch(()=>{}); throw error; }
+        finally { client.release(); }
+      } catch (error) {
+        logger.error('[BGAMES_CHESS_BET] Settlement failed:',error.message);
+        return res.status(500).json({ error:'Could not settle the B-Chess wager safely.' });
+      }
+    });
+
     app.post('/internal/marketplace/announce-purchase', async (req, res) => {
       if (!authenticateMarketplace(req)) return res.sendStatus(401);
       if (!await marketplaceTableReady) return res.status(503).json({ error: 'Marketplace database unavailable' });
