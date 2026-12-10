@@ -1,4 +1,4 @@
-import { EmbedBuilder, Events, MessageFlags, ContainerBuilder, SectionBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, ThumbnailBuilder } from 'discord.js';
+import { EmbedBuilder, Events, MessageFlags, ContainerBuilder, SectionBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, ThumbnailBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder } from 'discord.js';
 import { logger } from '../utils/logger.js';
 import { getLevelingConfig, getUserLevelData } from '../services/leveling/leveling.js';
 import { addXp } from '../services/leveling/xpSystem.js';
@@ -289,6 +289,11 @@ async function replyWithFriendsMarketCard(message) {
         '💎 **Dynamic Member Value**  •  💚 **Find Barracks Friends**\n' +
         '❤️ **Grow Your Popularity**  •  🏪 **Member Marketplace**\n\n' +
         '🌐 [**Visit Barracks Friends Market**](' + FRIENDS_MARKET_LINK + ')'
+      )
+    )
+    .addMediaGalleryComponents(
+      new MediaGalleryBuilder().addItems(
+        new MediaGalleryItemBuilder().setURL('https://cdn.discordapp.com/attachments/1572883657440366673/1580647449712660632/Pamilihang_Kaibigan_sa_Barracks.png?ex=6b1c3c27&is=6b1aeaa7&hm=b494cda40d8cc52e937f904264fb19eb731533d6269e76c2c303d527d6d3ebd6')
       )
     )
     .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
