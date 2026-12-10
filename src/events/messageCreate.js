@@ -274,7 +274,7 @@ async function sendVoicePatrolProgress(message, client, targetUser = message.aut
 const FRIENDS_MARKET_LINK = 'https://barracks-friends.up.railway.app/';
 const friendsMarketLinkReplyThrottle = new Map();
 async function replyWithFriendsMarketCard(message) {
-  if (!/https?:\\/\\/(?:www\\.)?barracks-friends\\.up\\.railway\\.app\\/?(?:\\?[\\w=&%-]*)?/i.test(message.content || '')) return false;
+  if (!/https?:\/\/(?:www\.)?barracks-friends\.up\.railway\.app\/?(?:\?[\w=&%-]*)?/i.test(message.content || '')) return false;
   const channelId = String(message.channelId);
   const now = Date.now();
   if (now - (friendsMarketLinkReplyThrottle.get(channelId) || 0) < 30_000) return false;
@@ -303,7 +303,7 @@ export default {
     try {
       if (message.author.bot || !message.guild) return;
       void notifyFriendsMarketActivity(message.author.id, 'message');
-      if (message.content && /barracks-friends\\.up\\.railway\\.app/i.test(message.content)) {
+      if (message.content && /barracks-friends\.up\.railway\.app/i.test(message.content)) {
         try { await replyWithFriendsMarketCard(message); }
         catch (error) { logger.warn('[FRIENDS_MARKET] Could not send Components V2 link card:', error.message); }
       }
