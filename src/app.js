@@ -336,6 +336,7 @@ class TitanBot extends Client {
       const bet = Number(req.body?.bet);
       const choice = String(req.body?.choice || '');
       const tile = Number(req.body?.tile);
+      const firstTile = Number(req.body?.firstTile);
       const roundId = String(req.body?.roundId || '');
       if (!guildId) return res.status(503).json({ error: 'Barracks guild is not configured' });
       if (!/^\d{17,20}$/.test(userId)) return res.status(400).json({ error: 'Invalid Discord user ID' });
@@ -351,6 +352,7 @@ class TitanBot extends Client {
         if (type === 'number' && (!Number.isInteger(Number(req.body?.number)) || Number(req.body.number) < 0 || Number(req.body.number) > 36)) return res.status(400).json({ error: 'Choose a number from 0 to 36.' });
       }
       if (game === 'bmine' && action === 'pick' && (!Number.isInteger(tile) || tile < 0 || tile > 8 || !roundId)) return res.status(400).json({ error: 'Invalid mine tile.' });
+      if (game === 'bmine' && action === 'start' && req.body?.firstTile !== undefined && (!Number.isInteger(firstTile) || firstTile < 0 || firstTile > 8)) return res.status(400).json({ error: 'Invalid first mine tile.' });
       if (game === 'bmine' && ['pick','cashout','status'].includes(action) && !roundId) return res.status(400).json({ error: 'Missing mine round.' });
 
       // An active B-Mine round was already membership-checked when it started.
@@ -448,14 +450,22 @@ class TitanBot extends Client {
             const savedRound = active.rows[0];
             const savedRevealed = Array.isArray(savedRound.revealed) ? savedRound.revealed : [];
             await client.query('COMMIT');
-            return res.json({success:true,game,action,wallet:walletAfter,round:{id:savedRound.id,bet:Number(savedRound.bet),revealed:savedRevealed,status:'active',payout:0,multiplier:savedRevealed.length?mineMultiplier(savedRevealed.length):0.97,expiresAt:savedRound.expires_at}});
+            return res.json({success:true,game,action,wallet:walletAfter,requiresPick:true,round:{id:savedRound.id,bet:Number(savedRound.bet),revealed:savedRevealed,status:'active',payout:0,multiplier:savedRevealed.length?mineMultiplier(savedRevealed.length):0.97,expiresAt:savedRound.expires_at}});
           }
           const mines = new Set();
           while (mines.size < 3) mines.add(cryptoRandomInt(9));
           const id = cryptoRandomInt(1000000000).toString(36) + Date.now().toString(36) + cryptoRandomInt(1000000).toString(36);
           walletAfter -= bet;
           await client.query("INSERT INTO bgames_mine_rounds (id,user_id,bet,mines,revealed,status,expires_at) VALUES ($1,$2,$3,$4::jsonb,'[]'::jsonb,'active',NOW()+INTERVAL '2 minutes')",[id,userId,bet,JSON.stringify([...mines])]);
-          response = {success:true,game,action,wallet:walletAfter,round:{id,bet,revealed:[],status:'active',payout:0,multiplier:0.97,expiresAt:new Date(Date.now()+120000).toISOString()}};
+          let firstOutcome = null;
+          let firstRevealed = [];
+          let firstStatus = 'active';
+          if (req.body?.firstTile !== undefined) {
+            if (mines.has(firstTile)) { firstStatus = 'lost'; firstOutcome = 'mine'; }
+            else { firstRevealed = [firstTile]; firstOutcome = 'safe'; }
+            await client.query('UPDATE bgames_mine_rounds SET revealed=$2::jsonb,status=$3,updated_at=NOW() WHERE id=$1',[id,JSON.stringify(firstRevealed),firstStatus]);
+          }
+          response = {success:true,game,action,wallet:walletAfter,round:{id,bet,revealed:firstRevealed,status:firstStatus,payout:0,multiplier:firstRevealed.length?mineMultiplier(firstRevealed.length):0.97,expiresAt:new Date(Date.now()+120000).toISOString(),outcome:firstOutcome,mines:firstStatus==='active'?undefined:[...mines]}};
         } else if (game === 'bmine') {
           const found = await client.query('SELECT id,bet,mines,revealed,status,payout,expires_at FROM bgames_mine_rounds WHERE id=$1 AND user_id=$2 FOR UPDATE',[roundId,userId]);
           if (!found.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({error:'Mine round not found.'}); }
