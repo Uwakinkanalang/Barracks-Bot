@@ -374,7 +374,6 @@ class TitanBot extends Client {
       }
 
       const pool = this.db.db.pool;
-      const client = await pool.connect();
       const mineMultiplier = (count) => {
         let chance = 1;
         for (let i = 0; i < count; i++) chance *= (6 - i) / (9 - i);
@@ -457,6 +456,11 @@ class TitanBot extends Client {
         }
         if (!continueWithSettlement) return;
       }
+
+      // Acquire the settlement connection only after the B-Mine fast path.
+      // Ordinary tile checks now use exactly one pooled connection instead of
+      // reserving an unused connection while acquiring the fast-path client.
+      const client = await pool.connect();
 
       const slots = () => {
         const roll = cryptoRandomInt(10000);
