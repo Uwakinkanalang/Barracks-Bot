@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { Client, Collection, GatewayIntentBits, Partials, ChannelType, PermissionFlagsBits, ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, MessageFlags } from 'discord.js';
+import { Client, Collection, GatewayIntentBits, Partials, ChannelType, PermissionFlagsBits, ContainerBuilder, TextDisplayBuilder, SectionBuilder, ThumbnailBuilder, SeparatorBuilder, SeparatorSpacingSize, MessageFlags } from 'discord.js';
 import { REST } from '@discordjs/rest';
 import express from 'express';
 import cron from 'node-cron';
@@ -328,9 +328,11 @@ class TitanBot extends Client {
       const key = String(req.body?.idempotencyKey || '');
       const buyer = String(req.body?.buyerName || '').trim().slice(0, 80);
       const character = String(req.body?.characterName || '').trim().slice(0, 80);
+      const buyerId = String(req.body?.buyerId || '');
+      const characterId = String(req.body?.characterId || '');
       const price = Number(req.body?.priceBcash);
       const profileSlug = String(req.body?.profileSlug || '').trim();
-      if (!/^[\w:-]{8,128}$/.test(key) || !buyer || !character || !Number.isSafeInteger(price) || price < 1 || !/^[a-zA-Z0-9_-]{1,80}$/.test(profileSlug)) {
+      if (!/^[\w:-]{8,128}$/.test(key) || !buyer || !character || !/^\d{17,20}$/.test(buyerId) || !/^\d{17,20}$/.test(characterId) || !Number.isSafeInteger(price) || price < 1 || !/^[a-zA-Z0-9_-]{1,80}$/.test(profileSlug)) {
         return res.status(400).json({ error: 'Invalid purchase announcement data' });
       }
       const clean = value => value.replace(/[\r\n\x00-`*_~|<>]/g, '').slice(0, 80);
@@ -355,16 +357,23 @@ class TitanBot extends Client {
         );
         if (!reserved.rowCount) return res.json({ success: true, duplicate: true });
         try {
+          const [buyerMember, characterMember] = await Promise.all([
+            guild.members.fetch(buyerId),
+            guild.members.fetch(characterId)
+          ]);
           const amount = new Intl.NumberFormat('en-PH').format(price);
+          const avatarUrl = characterMember.displayAvatarURL({ extension: 'png', size: 256 });
           const card = new ContainerBuilder()
             .setAccentColor(0x3D7A4A)
-            .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-              '## 🎉 FRIEND PURCHASED!\n' +
-              '**' + clean(buyer) + '** successfully bought **' + clean(character) + '**!\n\n' +
-              '💰 **Purchase price:** ₱' + amount + '\n' +
-              '🏪 **Marketplace:** Barracks Friends Market\n\n' +
-              '🔗 [**View member profile**](https://barracks-friends.up.railway.app/' + encodeURIComponent(profileSlug) + ')'
-            ))
+            .addSectionComponents(new SectionBuilder()
+              .addTextDisplayComponents(new TextDisplayBuilder().setContent(
+                '## 🎉 FRIEND PURCHASED!\n' +
+                '**' + clean(buyer) + '** successfully bought **' + clean(character) + '**!\n\n' +
+                '💰 **Purchase price:** ₱' + amount + '\n' +
+                '🏪 **Marketplace:** Barracks Friends Market\n\n' +
+                '🔗 [**View member profile**](https://barracks-friends.up.railway.app/' + encodeURIComponent(profileSlug) + ')'
+              ))
+              .setThumbnailAccessory(new ThumbnailBuilder().setURL(avatarUrl)))
             .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
             .addTextDisplayComponents(new TextDisplayBuilder().setContent('*BARRACKS • FRIENDS MARKET*'));
           await channel.send({ components: [card], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
