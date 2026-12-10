@@ -25,7 +25,11 @@ function getManilaDayInfo(timestamp = Date.now()) {
     return { key, dayStart };
 }
 
+const friendsMarketVoiceThrottle = new Map();
 async function notifyFriendsMarketVoiceActivity(discordId) {
+    const now = Date.now();
+    if (now - (friendsMarketVoiceThrottle.get(String(discordId)) || 0) < 5 * 60 * 1000) return;
+    friendsMarketVoiceThrottle.set(String(discordId), now);
     const secret = process.env.MARKETPLACE_API_SECRET || '';
     if (!secret) return;
     const base = (process.env.MARKETPLACE_API_URL || 'https://barracks-friends.up.railway.app').replace(/\/+$/, '');
