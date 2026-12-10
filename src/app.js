@@ -428,8 +428,13 @@ class TitanBot extends Client {
             await client.query("UPDATE bgames_mine_rounds SET status='expired',payout=$2,updated_at=NOW() WHERE id=$1",[expired.id,expiredPayout]);
           }
           if (bet > walletAfter) { await client.query('ROLLBACK'); return res.status(409).json({error:'Insufficient bCash.',wallet:walletAfter}); }
-          const active = await client.query("SELECT id FROM bgames_mine_rounds WHERE user_id=$1 AND status='active' AND expires_at>NOW() FOR UPDATE",[userId]);
-          if (active.rows.length) { await client.query('ROLLBACK'); return res.status(409).json({error:'You already have an active B-Mine round.'}); }
+          const active = await client.query("SELECT id,bet,revealed,expires_at FROM bgames_mine_rounds WHERE user_id=$1 AND status='active' AND expires_at>NOW() ORDER BY created_at DESC LIMIT 1 FOR UPDATE",[userId]);
+          if (active.rows.length) {
+            const savedRound = active.rows[0];
+            const savedRevealed = Array.isArray(savedRound.revealed) ? savedRound.revealed : [];
+            await client.query('COMMIT');
+            return res.json({success:true,game,action,wallet:walletAfter,round:{id:savedRound.id,bet:Number(savedRound.bet),revealed:savedRevealed,status:'active',payout:0,multiplier:savedRevealed.length?mineMultiplier(savedRevealed.length):0.97,expiresAt:savedRound.expires_at}});
+          }
           const mines = new Set();
           while (mines.size < 3) mines.add(cryptoRandomInt(9));
           const id = cryptoRandomInt(1000000000).toString(36) + Date.now().toString(36) + cryptoRandomInt(1000000).toString(36);
