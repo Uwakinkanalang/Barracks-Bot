@@ -1,4 +1,4 @@
-import { Events } from "discord.js";
+import { Events, ChannelType, PermissionFlagsBits } from "discord.js";
 import { logger, startupLog } from "../utils/logger.js";
 import config from "../config/application.js";
 import { reconcileReactionRoleMessages } from "../services/reactionRoleService.js";
@@ -20,6 +20,41 @@ export default {
       startupLog(`Ready! Logged in as ${client.user.tag}`);
       startupLog(`Serving ${client.guilds.cache.size} guild(s)`);
       startupLog(`Loaded ${client.commands.size} commands`);
+
+      const marketGuildId = process.env.MARKETPLACE_GUILD_ID || client.guilds.cache.first()?.id;
+      if (marketGuildId) {
+        const marketGuild = client.guilds.cache.get(marketGuildId);
+        if (marketGuild) {
+          let feedChannel = marketGuild.channels.cache.find(channel =>
+            channel.type === ChannelType.GuildText && channel.name === "friends-market-feed"
+          );
+          if (!feedChannel) {
+            try {
+              feedChannel = await marketGuild.channels.create({
+                name: "friends-market-feed",
+                type: ChannelType.GuildText,
+                topic: "Automatic announcements for completed Barracks Friends Market purchases.",
+                permissionOverwrites: [
+                  {
+                    id: marketGuild.roles.everyone.id,
+                    allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory],
+                    deny: [PermissionFlagsBits.SendMessages]
+                  },
+                  {
+                    id: client.user.id,
+                    allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ReadMessageHistory]
+                  }
+                ]
+              });
+              startupLog("Created #friends-market-feed for completed marketplace purchases.");
+            } catch (error) {
+              logger.error("Could not create #friends-market-feed:", error.message);
+            }
+          } else {
+            startupLog("Friends Market feed channel is ready.");
+          }
+        }
+      }
 
       await initializeInviteTracking(client);
       startVoicePatrol(client);
