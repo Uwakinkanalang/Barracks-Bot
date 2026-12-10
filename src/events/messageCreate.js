@@ -34,7 +34,11 @@ function getManilaDateKey(timestamp = Date.now()) {
   return `${value('year')}-${value('month')}-${value('day')}`;
 }
 
+const friendsMarketActivityThrottle = new Map();
 async function notifyFriendsMarketActivity(discordId, activityType) {
+  const now = Date.now();
+  if (now - (friendsMarketActivityThrottle.get(String(discordId)) || 0) < 5 * 60 * 1000) return;
+  friendsMarketActivityThrottle.set(String(discordId), now);
   const secret = process.env.MARKETPLACE_API_SECRET || '';
   if (!secret) return;
   const base = (process.env.MARKETPLACE_API_URL || 'https://barracks-friends.up.railway.app').replace(/\/+$/, '');
