@@ -353,18 +353,23 @@ class TitanBot extends Client {
       if (game === 'bmine' && action === 'pick' && (!Number.isInteger(tile) || tile < 0 || tile > 8 || !roundId)) return res.status(400).json({ error: 'Invalid mine tile.' });
       if (game === 'bmine' && ['pick','cashout','status'].includes(action) && !roundId) return res.status(400).json({ error: 'Missing mine round.' });
 
-      // Prefer the gateway member cache for each tile action. Calling Discord's
-      // REST API for every pick adds avoidable latency to an active B-Mine round.
-      const guild = this.guilds.cache.get(guildId);
-      if (!guild) return res.status(503).json({ error: 'Barracks guild is unavailable' });
-      let member = guild.members.cache.get(userId);
-      if (!member) {
-        try { member = await guild.members.fetch(userId); }
-        catch { return res.status(403).json({ error: 'Barracks members only' }); }
+      // An active B-Mine round was already membership-checked when it started.
+      // Keep each tile action on the database path; do not call Discord REST or
+      // reload the economy cache for every click.
+      const continuingMine = game === 'bmine' && ['pick','cashout','status'].includes(action);
+      let account = {};
+      if (!continuingMine) {
+        const guild = this.guilds.cache.get(guildId);
+        if (!guild) return res.status(503).json({ error: 'Barracks guild is unavailable' });
+        let member = guild.members.cache.get(userId);
+        if (!member) {
+          try { member = await guild.members.fetch(userId); }
+          catch { return res.status(403).json({ error: 'Barracks members only' }); }
+        }
+        if (!member || member.user.bot) return res.status(403).json({ error: 'Barracks members only' });
+        account = await getEconomyData(this, guildId, userId);
+        if (!Number.isSafeInteger(Number(account?.wallet)) || Number(account.wallet) < 0) return res.status(503).json({ error: 'Could not load your Barracks wallet.' });
       }
-      if (!member || member.user.bot) return res.status(403).json({ error: 'Barracks members only' });
-      const account = await getEconomyData(this, guildId, userId);
-      if (!Number.isSafeInteger(Number(account?.wallet)) || Number(account.wallet) < 0) return res.status(503).json({ error: 'Could not load your Barracks wallet.' });
 
       const pool = this.db.db.pool;
       const client = await pool.connect();
@@ -393,15 +398,19 @@ class TitanBot extends Client {
 
       try {
         await client.query('BEGIN');
-        await client.query('INSERT INTO guilds (id, created_at) VALUES ($1, NOW()) ON CONFLICT (id) DO NOTHING', [guildId]);
-        await client.query('INSERT INTO users (id, created_at) VALUES ($1, NOW()) ON CONFLICT (id) DO NOTHING', [userId]);
-        await client.query(
-          'INSERT INTO economy (guild_id,user_id,balance,bank,data,updated_at) VALUES ($1,$2,$3,$4,$5::jsonb,NOW()) ON CONFLICT (guild_id,user_id) DO NOTHING',
-          [guildId,userId,Number(account.wallet),Number(account.bank)||0,JSON.stringify(account)]
-        );
+        if (!continuingMine) {
+          await client.query('INSERT INTO guilds (id, created_at) VALUES ($1, NOW()) ON CONFLICT (id) DO NOTHING', [guildId]);
+          await client.query('INSERT INTO users (id, created_at) VALUES ($1, NOW()) ON CONFLICT (id) DO NOTHING', [userId]);
+          await client.query(
+            'INSERT INTO economy (guild_id,user_id,balance,bank,data,updated_at) VALUES ($1,$2,$3,$4,$5::jsonb,NOW()) ON CONFLICT (guild_id,user_id) DO NOTHING',
+            [guildId,userId,Number(account.wallet),Number(account.bank)||0,JSON.stringify(account)]
+          );
+        }
         const economyRow = await client.query('SELECT data,balance FROM economy WHERE guild_id=$1 AND user_id=$2 FOR UPDATE',[guildId,userId]);
         const key = 'global:economy:' + userId;
-        await client.query('INSERT INTO temp_data (key,value,expires_at) VALUES ($1,$2::jsonb,NULL) ON CONFLICT (key) DO NOTHING',[key,JSON.stringify(account)]);
+        if (!continuingMine) {
+          await client.query('INSERT INTO temp_data (key,value,expires_at) VALUES ($1,$2::jsonb,NULL) ON CONFLICT (key) DO NOTHING',[key,JSON.stringify(account)]);
+        }
         const storedRow = await client.query('SELECT value FROM temp_data WHERE key=$1 FOR UPDATE',[key]);
         const stored = storedRow.rows[0]?.value || economyRow.rows[0]?.data || account;
         const wallet = Number(stored?.wallet ?? economyRow.rows[0]?.balance);
@@ -500,8 +509,12 @@ class TitanBot extends Client {
         }
 
         if (!Number.isSafeInteger(walletAfter)||walletAfter<0) throw new Error('Invalid resulting wallet');
-        await client.query("UPDATE economy SET balance=$3,data=jsonb_set(COALESCE(data,'{}'::jsonb),'{wallet}',to_jsonb($3::bigint),true),updated_at=NOW() WHERE guild_id=$1 AND user_id=$2",[guildId,userId,walletAfter]);
-        await client.query("INSERT INTO temp_data (key,value,expires_at) VALUES ($1,jsonb_set($2::jsonb,'{wallet}',to_jsonb($3::bigint),true),NULL) ON CONFLICT (key) DO UPDATE SET value=jsonb_set(temp_data.value,'{wallet}',to_jsonb($3::bigint),true),expires_at=NULL",[key,JSON.stringify(stored),walletAfter]);
+        // Safe picks and mine hits do not change the wallet. Avoid two writes
+        // on every tile click; only persist economy when a payout is credited.
+        if (walletAfter !== wallet) {
+          await client.query("UPDATE economy SET balance=$3,data=jsonb_set(COALESCE(data,'{}'::jsonb),'{wallet}',to_jsonb($3::bigint),true),updated_at=NOW() WHERE guild_id=$1 AND user_id=$2",[guildId,userId,walletAfter]);
+          await client.query("INSERT INTO temp_data (key,value,expires_at) VALUES ($1,jsonb_set($2::jsonb,'{wallet}',to_jsonb($3::bigint),true),NULL) ON CONFLICT (key) DO UPDATE SET value=jsonb_set(temp_data.value,'{wallet}',to_jsonb($3::bigint),true),expires_at=NULL",[key,JSON.stringify(stored),walletAfter]);
+        }
         await client.query('INSERT INTO bgames_wager_transactions (request_id,user_id,game,response) VALUES ($1,$2,$3,$4::jsonb)',[requestId,userId,game,JSON.stringify(response)]);
         await client.query('COMMIT');
         res.setHeader('Cache-Control','no-store');
