@@ -25,6 +25,22 @@ function getManilaDayInfo(timestamp = Date.now()) {
     return { key, dayStart };
 }
 
+async function notifyFriendsMarketVoiceActivity(discordId) {
+    const secret = process.env.MARKETPLACE_API_SECRET || '';
+    if (!secret) return;
+    const base = (process.env.MARKETPLACE_API_URL || 'https://barracks-friends.up.railway.app').replace(/\\/+$/, '');
+    try {
+        await fetch(base + '/internal/marketplace/activity', {
+            method: 'POST',
+            headers: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ discordId: String(discordId), activityType: 'voice' }),
+            signal: AbortSignal.timeout(5000),
+        });
+    } catch (error) {
+        logger.warn('[FRIENDS_MARKET] Could not sync voice activity:', error.message);
+    }
+}
+
 async function trackProfileVoiceTime(oldState, newState, client) {
     if (oldState.channelId === newState.channelId) return;
     const guildId = newState.guild.id;
@@ -230,6 +246,9 @@ export default {
     async execute(oldState, newState, client) {
         voiceXpClients.add(client);
         if (newState.member.user.bot) return;
+        if (oldState.channelId !== newState.channelId && newState.channelId) {
+            void notifyFriendsMarketVoiceActivity(newState.id);
+        }
 
         const guildId = newState.guild.id;
         const userId = newState.member.id;
