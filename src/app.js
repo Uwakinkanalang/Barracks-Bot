@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { Client, Collection, GatewayIntentBits, Partials } from 'discord.js';
+import { Client, Collection, GatewayIntentBits, Partials, ChannelType, PermissionFlagsBits, ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize, MessageFlags } from 'discord.js';
 import { REST } from '@discordjs/rest';
 import express from 'express';
 import cron from 'node-cron';
@@ -198,6 +198,7 @@ class TitanBot extends Client {
           await this.db.db.pool.query(
             `ALTER TABLE marketplace_transfers ADD COLUMN IF NOT EXISTS platform_fee_bcash BIGINT NOT NULL DEFAULT 0`
           );
+          await this.db.db.pool.query(`CREATE TABLE IF NOT EXISTS marketplace_announcements (idempotency_key VARCHAR(128) PRIMARY KEY, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
           return true;
         }).catch((error) => {
           logger.error('[MARKETPLACE_API] Could not prepare transfer ledger:', error.message);
@@ -316,6 +317,65 @@ class TitanBot extends Client {
       } catch (error) {
         logger.error('[MARKETPLACE_API] Balance lookup failed:', error.message);
         return res.status(500).json({ error: 'Could not read wallet balance' });
+      }
+    });
+
+    app.post('/internal/marketplace/announce-purchase', async (req, res) => {
+      if (!authenticateMarketplace(req)) return res.sendStatus(401);
+      if (!await marketplaceTableReady) return res.status(503).json({ error: 'Marketplace database unavailable' });
+      const guildId = resolveMarketplaceGuild();
+      if (!guildId) return res.status(503).json({ error: 'Marketplace guild is not configured' });
+      const key = String(req.body?.idempotencyKey || '');
+      const buyer = String(req.body?.buyerName || '').trim().slice(0, 80);
+      const character = String(req.body?.characterName || '').trim().slice(0, 80);
+      const price = Number(req.body?.priceBcash);
+      const profileSlug = String(req.body?.profileSlug || '').trim();
+      if (!/^[\w:-]{8,128}$/.test(key) || !buyer || !character || !Number.isSafeInteger(price) || price < 1 || !/^[a-zA-Z0-9_-]{1,80}$/.test(profileSlug)) {
+        return res.status(400).json({ error: 'Invalid purchase announcement data' });
+      }
+      const clean = value => value.replace(/[\r\n\x00-`*_~|<>]/g, '').slice(0, 80);
+      const guild = this.guilds.cache.get(guildId);
+      if (!guild) return res.status(503).json({ error: 'Barracks guild is unavailable' });
+      try {
+        let channel = guild.channels.cache.find(item => item.type === ChannelType.GuildText && item.name === 'friends-market-feed');
+        if (!channel) {
+          channel = await guild.channels.create({
+            name: 'friends-market-feed',
+            type: ChannelType.GuildText,
+            topic: 'Automatic announcements for completed Barracks Friends Market purchases.',
+            permissionOverwrites: [
+              { id: guild.roles.everyone.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory], deny: [PermissionFlagsBits.SendMessages] },
+              { id: this.user.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ReadMessageHistory] }
+            ]
+          });
+        }
+        const reserved = await this.db.db.pool.query(
+          'INSERT INTO marketplace_announcements (idempotency_key) VALUES ($1) ON CONFLICT DO NOTHING RETURNING idempotency_key',
+          [key]
+        );
+        if (!reserved.rowCount) return res.json({ success: true, duplicate: true });
+        try {
+          const amount = new Intl.NumberFormat('en-PH').format(price);
+          const card = new ContainerBuilder()
+            .setAccentColor(0x3D7A4A)
+            .addTextDisplayComponents(new TextDisplayBuilder().setContent(
+              '## 🎉 FRIEND PURCHASED!\\n' +
+              '**' + clean(buyer) + '** successfully bought **' + clean(character) + '**!\\n\\n' +
+              '💰 **Purchase price:** ₱' + amount + '\\n' +
+              '🏪 **Marketplace:** Barracks Friends Market\\n\\n' +
+              '🔗 [**View member profile**](https://barracks-friends.up.railway.app/' + encodeURIComponent(profileSlug) + ')'
+            ))
+            .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
+            .addTextDisplayComponents(new TextDisplayBuilder().setContent('*BARRACKS • FRIENDS MARKET*'));
+          await channel.send({ components: [card], flags: MessageFlags.IsComponentsV2, allowedMentions: { parse: [] } });
+          return res.json({ success: true, channelId: channel.id });
+        } catch (sendError) {
+          await this.db.db.pool.query('DELETE FROM marketplace_announcements WHERE idempotency_key = $1', [key]).catch(() => {});
+          throw sendError;
+        }
+      } catch (error) {
+        logger.error('[MARKETPLACE_API] Purchase announcement failed:', error.message);
+        return res.status(500).json({ error: 'Could not send purchase announcement' });
       }
     });
 
