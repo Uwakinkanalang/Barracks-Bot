@@ -37,7 +37,7 @@ function getManilaDateKey(timestamp = Date.now()) {
 async function notifyFriendsMarketActivity(discordId, activityType) {
   const secret = process.env.MARKETPLACE_API_SECRET || '';
   if (!secret) return;
-  const base = (process.env.MARKETPLACE_API_URL || 'https://barracks-friends.up.railway.app').replace(/\\/+$/, '');
+  const base = (process.env.MARKETPLACE_API_URL || 'https://barracks-friends.up.railway.app').replace(/\/+$/, '');
   try {
     await fetch(base + '/internal/marketplace/activity', {
       method: 'POST',
