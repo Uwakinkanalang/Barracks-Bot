@@ -368,7 +368,7 @@ class TitanBot extends Client {
             .addSectionComponents(new SectionBuilder()
               .addTextDisplayComponents(new TextDisplayBuilder().setContent(
                 '## 🎉 FRIEND PURCHASED!\n' +
-                '**' + clean(buyer) + '** successfully bought **' + clean(character) + '**!\n\n' +
+                '<@' + buyerId + '> successfully bought <@' + characterId + '>!\n\n' +
                 '💰 **Purchase price:** ₱' + amount + '\n' +
                 '🏪 **Marketplace:** Barracks Friends Market\n\n' +
                 '🔗 [**View member profile**](https://barracks-friends.up.railway.app/' + encodeURIComponent(profileSlug) + ')'
