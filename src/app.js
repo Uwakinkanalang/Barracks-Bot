@@ -380,6 +380,84 @@ class TitanBot extends Client {
         for (let i = 0; i < count; i++) chance *= (6 - i) / (9 - i);
         return 0.97 / chance;
       };
+
+      // Fast path for ordinary B-Mine tile checks: safe picks and mine hits do
+      // not change bCash, so avoid locking/reading economy and temp_data rows.
+      // Cashouts, expiry refunds, and the final safe tile use the full settlement path.
+      if (game === 'bmine' && action === 'pick') {
+        const fastClient = await pool.connect();
+        let continueWithSettlement = false;
+        try {
+          await fastClient.query('BEGIN');
+          const priorPick = await fastClient.query(
+            'SELECT user_id,game,response FROM bgames_wager_transactions WHERE request_id=$1',
+            [requestId]
+          );
+          if (priorPick.rows.length) {
+            const saved = priorPick.rows[0];
+            if (saved.user_id !== userId || saved.game !== game) {
+              await fastClient.query('ROLLBACK');
+              return res.status(409).json({ error: 'Request ID already used.' });
+            }
+            await fastClient.query('COMMIT');
+            return res.json({ ...saved.response, duplicate: true });
+          }
+          const foundPick = await fastClient.query(
+            'SELECT id,bet,mines,revealed,status,payout,expires_at FROM bgames_mine_rounds WHERE id=$1 AND user_id=$2 FOR UPDATE',
+            [roundId, userId]
+          );
+          if (!foundPick.rows.length) {
+            await fastClient.query('ROLLBACK');
+            return res.status(404).json({ error: 'Mine round not found.' });
+          }
+          const pickRound = foundPick.rows[0];
+          const revealed = Array.isArray(pickRound.revealed) ? pickRound.revealed : [];
+          if (pickRound.status !== 'active') {
+            await fastClient.query('ROLLBACK');
+            return res.status(409).json({ error: 'This B-Mine round has already ended.' });
+          }
+          if (new Date(pickRound.expires_at).getTime() <= Date.now() || (!Array.isArray(pickRound.mines) ? [] : pickRound.mines).includes(tile) === false && revealed.length >= 5) {
+            await fastClient.query('ROLLBACK');
+            continueWithSettlement = true;
+          } else if (revealed.includes(tile)) {
+            await fastClient.query('ROLLBACK');
+            return res.status(409).json({ error: 'That tile was already opened.' });
+          } else {
+            const mines = Array.isArray(pickRound.mines) ? pickRound.mines : [];
+            const hitMine = mines.includes(tile);
+            const nextRevealed = hitMine ? revealed : [...revealed, tile];
+            const nextStatus = hitMine ? 'lost' : 'active';
+            const outcome = hitMine ? 'mine' : 'safe';
+            await fastClient.query(
+              'UPDATE bgames_mine_rounds SET revealed=$2::jsonb,status=$3,payout=0,updated_at=NOW() WHERE id=$1',
+              [roundId, JSON.stringify(nextRevealed), nextStatus]
+            );
+            const fastResponse = {
+              success: true, game, action,
+              round: {
+                id: roundId, bet: Number(pickRound.bet), revealed: nextRevealed,
+                status: nextStatus, payout: 0,
+                multiplier: nextRevealed.length ? mineMultiplier(nextRevealed.length) : 0,
+                outcome, mines: hitMine ? mines : undefined
+              }
+            };
+            await fastClient.query(
+              'INSERT INTO bgames_wager_transactions (request_id,user_id,game,response) VALUES ($1,$2,$3,$4::jsonb)',
+              [requestId, userId, game, JSON.stringify(fastResponse)]
+            );
+            await fastClient.query('COMMIT');
+            return res.json(fastResponse);
+          }
+        } catch (fastError) {
+          await fastClient.query('ROLLBACK').catch(() => {});
+          logger.error('[BGAMES] Fast B-Mine tile check failed:', fastError.message);
+          return res.status(500).json({ error: 'Tile check failed. Please try again.' });
+        } finally {
+          fastClient.release();
+        }
+        if (!continueWithSettlement) return;
+      }
+
       const slots = () => {
         const roll = cryptoRandomInt(10000);
         const wins = [
