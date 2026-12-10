@@ -283,11 +283,11 @@ async function replyWithFriendsMarketCard(message) {
     .setAccentColor(0x3D7A4A)
     .addTextDisplayComponents(
       new TextDisplayBuilder().setContent(
-        '## 🎖️ BARRACKS FRIENDS MARKET\\n' +
-        '### Buy • Sell • Connect\\n' +
-        'Buy, sell, collect, and connect with fellow Barracks members!\\n\\n' +
-        '💎 **Dynamic Member Value**  •  💚 **Find Barracks Friends**\\n' +
-        '❤️ **Grow Your Popularity**  •  🏪 **Member Marketplace**\\n\\n' +
+        '## 🎖️ BARRACKS FRIENDS MARKET\n' +
+        '### Buy • Sell • Connect\n' +
+        'Buy, sell, collect, and connect with fellow Barracks members!\n\n' +
+        '💎 **Dynamic Member Value**  •  💚 **Find Barracks Friends**\n' +
+        '❤️ **Grow Your Popularity**  •  🏪 **Member Marketplace**\n\n' +
         '🌐 [**Visit Barracks Friends Market**](' + FRIENDS_MARKET_LINK + ')'
       )
     )
