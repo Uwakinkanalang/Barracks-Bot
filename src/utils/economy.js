@@ -84,7 +84,13 @@ export async function getEconomyData(client, guildId, userId) {
         }
 
         const key = getEconomyKey(guildId, userId);
-        let data = await client.db.get(key, null);
+        const levelKey = getUserLevelKey(guildId, userId);
+        // These reads are independent; fetch them together to avoid adding a
+        // second database round-trip to every wallet operation.
+        let [data, levelingData] = await Promise.all([
+            client.db.get(key, null),
+            client.db.get(levelKey, null),
+        ]);
 
         // Migrate and combine this user's old guild-scoped accounts on first access.
         if (!data && typeof client.db.list === 'function') {
@@ -149,8 +155,6 @@ export async function getEconomyData(client, guildId, userId) {
         // Leveling data is stored separately from economy data. Use the
         // leveling system's authoritative level so rank-based bank limits
         // match the member's actual Barracks level roles.
-        const levelKey = getUserLevelKey(guildId, userId);
-        const levelingData = await client.db.get(levelKey, null);
         if (levelingData && Number.isFinite(Number(levelingData.level))) {
             normalized.level = Math.max(0, Number(levelingData.level));
         }
