@@ -271,12 +271,42 @@ async function sendVoicePatrolProgress(message, client, targetUser = message.aut
     flags: MessageFlags.IsComponentsV2,
   });
 }
+const FRIENDS_MARKET_LINK = 'https://barracks-friends.up.railway.app/';
+const friendsMarketLinkReplyThrottle = new Map();
+async function replyWithFriendsMarketCard(message) {
+  if (!/https?:\\/\\/(?:www\\.)?barracks-friends\\.up\\.railway\\.app\\/?(?:\\?[\\w=&%-]*)?/i.test(message.content || '')) return false;
+  const channelId = String(message.channelId);
+  const now = Date.now();
+  if (now - (friendsMarketLinkReplyThrottle.get(channelId) || 0) < 30_000) return false;
+  friendsMarketLinkReplyThrottle.set(channelId, now);
+  const card = new ContainerBuilder()
+    .setAccentColor(0x3D7A4A)
+    .addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        '## 🎖️ BARRACKS FRIENDS MARKET\\n' +
+        '### Buy • Sell • Connect\\n' +
+        'Buy, sell, collect, and connect with fellow Barracks members!\\n\\n' +
+        '💎 **Dynamic Member Value**  •  💚 **Find Barracks Friends**\\n' +
+        '❤️ **Grow Your Popularity**  •  🏪 **Member Marketplace**\\n\\n' +
+        '🌐 [**Visit Barracks Friends Market**](' + FRIENDS_MARKET_LINK + ')'
+      )
+    )
+    .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
+    .addTextDisplayComponents(new TextDisplayBuilder().setContent('*BARRACKS • FRIENDS MARKET*'));
+  await message.reply({ components: [card], flags: MessageFlags.IsComponentsV2, allowedMentions: { repliedUser: false } });
+  return true;
+}
+
 export default {
   name: Events.MessageCreate,
   async execute(message, client) {
     try {
       if (message.author.bot || !message.guild) return;
       void notifyFriendsMarketActivity(message.author.id, 'message');
+      if (message.content && /barracks-friends\\.up\\.railway\\.app/i.test(message.content)) {
+        try { await replyWithFriendsMarketCard(message); }
+        catch (error) { logger.warn('[FRIENDS_MARKET] Could not send Components V2 link card:', error.message); }
+      }
 
       const voicePatrolMatch = message.content.trim().match(/^b!voicepatrol(?:\s+(<@!?\d+>))?\s*$/i);
       if (voicePatrolMatch) {
