@@ -26,12 +26,12 @@ export default {
         const marketGuild = client.guilds.cache.get(marketGuildId);
         if (marketGuild) {
           let feedChannel = marketGuild.channels.cache.find(channel =>
-            channel.type === ChannelType.GuildText && channel.name === "friends-market-feed"
+            channel.type === ChannelType.GuildText && channel.name === "🤝・bfriends"
           );
           if (!feedChannel) {
             try {
               feedChannel = await marketGuild.channels.create({
-                name: "friends-market-feed",
+                name: "🤝・bfriends",
                 type: ChannelType.GuildText,
                 topic: "Automatic announcements for completed Barracks Friends Market purchases.",
                 permissionOverwrites: [
