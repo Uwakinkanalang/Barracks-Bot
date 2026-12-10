@@ -359,10 +359,10 @@ class TitanBot extends Client {
           const card = new ContainerBuilder()
             .setAccentColor(0x3D7A4A)
             .addTextDisplayComponents(new TextDisplayBuilder().setContent(
-              '## 🎉 FRIEND PURCHASED!\\n' +
-              '**' + clean(buyer) + '** successfully bought **' + clean(character) + '**!\\n\\n' +
-              '💰 **Purchase price:** ₱' + amount + '\\n' +
-              '🏪 **Marketplace:** Barracks Friends Market\\n\\n' +
+              '## 🎉 FRIEND PURCHASED!\n' +
+              '**' + clean(buyer) + '** successfully bought **' + clean(character) + '**!\n\n' +
+              '💰 **Purchase price:** ₱' + amount + '\n' +
+              '🏪 **Marketplace:** Barracks Friends Market\n\n' +
               '🔗 [**View member profile**](https://barracks-friends.up.railway.app/' + encodeURIComponent(profileSlug) + ')'
             ))
             .addSeparatorComponents(new SeparatorBuilder().setSpacing(SeparatorSpacingSize.Small))
