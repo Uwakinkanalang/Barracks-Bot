@@ -34,6 +34,22 @@ function getManilaDateKey(timestamp = Date.now()) {
   return `${value('year')}-${value('month')}-${value('day')}`;
 }
 
+async function notifyFriendsMarketActivity(discordId, activityType) {
+  const secret = process.env.MARKETPLACE_API_SECRET || '';
+  if (!secret) return;
+  const base = (process.env.MARKETPLACE_API_URL || 'https://barracks-friends.up.railway.app').replace(/\\/+$/, '');
+  try {
+    await fetch(base + '/internal/marketplace/activity', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + secret, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ discordId: String(discordId), activityType }),
+      signal: AbortSignal.timeout(5000),
+    });
+  } catch (error) {
+    logger.warn('[FRIENDS_MARKET] Could not sync member activity:', error.message);
+  }
+}
+
 async function recordProfileMessage(message, client) {
   try {
     const day = getManilaDateKey(message.createdTimestamp || Date.now());
@@ -256,6 +272,7 @@ export default {
   async execute(message, client) {
     try {
       if (message.author.bot || !message.guild) return;
+      void notifyFriendsMarketActivity(message.author.id, 'message');
 
       const voicePatrolMatch = message.content.trim().match(/^b!voicepatrol(?:\s+(<@!?\d+>))?\s*$/i);
       if (voicePatrolMatch) {
