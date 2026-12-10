@@ -353,9 +353,15 @@ class TitanBot extends Client {
       if (game === 'bmine' && action === 'pick' && (!Number.isInteger(tile) || tile < 0 || tile > 8 || !roundId)) return res.status(400).json({ error: 'Invalid mine tile.' });
       if (game === 'bmine' && ['pick','cashout','status'].includes(action) && !roundId) return res.status(400).json({ error: 'Missing mine round.' });
 
-      let member;
-      try { member = await this.guilds.cache.get(guildId).members.fetch(userId); }
-      catch { return res.status(403).json({ error: 'Barracks members only' }); }
+      // Prefer the gateway member cache for each tile action. Calling Discord's
+      // REST API for every pick adds avoidable latency to an active B-Mine round.
+      const guild = this.guilds.cache.get(guildId);
+      if (!guild) return res.status(503).json({ error: 'Barracks guild is unavailable' });
+      let member = guild.members.cache.get(userId);
+      if (!member) {
+        try { member = await guild.members.fetch(userId); }
+        catch { return res.status(403).json({ error: 'Barracks members only' }); }
+      }
       if (!member || member.user.bot) return res.status(403).json({ error: 'Barracks members only' });
       const account = await getEconomyData(this, guildId, userId);
       if (!Number.isSafeInteger(Number(account?.wallet)) || Number(account.wallet) < 0) return res.status(503).json({ error: 'Could not load your Barracks wallet.' });
