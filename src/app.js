@@ -337,10 +337,10 @@ class TitanBot extends Client {
       const guild = this.guilds.cache.get(guildId);
       if (!guild) return res.status(503).json({ error: 'Barracks guild is unavailable' });
       try {
-        let channel = guild.channels.cache.find(item => item.type === ChannelType.GuildText && item.name === 'friends-market-feed');
+        let channel = guild.channels.cache.find(item => item.type === ChannelType.GuildText && item.name === '🤝・bfriends');
         if (!channel) {
           channel = await guild.channels.create({
-            name: 'friends-market-feed',
+            name: '🤝・bfriends',
             type: ChannelType.GuildText,
             topic: 'Automatic announcements for completed Barracks Friends Market purchases.',
             permissionOverwrites: [
