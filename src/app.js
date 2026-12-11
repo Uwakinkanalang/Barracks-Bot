@@ -359,7 +359,7 @@ class TitanBot extends Client {
       if (!guildId) return res.status(503).json({ error: 'Barracks guild is not configured' });
       try {
         const weekStart = "(date_trunc('week', NOW() AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'Asia/Manila')";
-        const [winnings, robbers, period] = await Promise.all([
+        const [winnings, robbers, losers, period] = await Promise.all([
           this.db.db.pool.query(
             `WITH game_results AS (
               SELECT user_id, COALESCE((response->>'net')::bigint, (response->>'payout')::bigint - (response->>'bet')::bigint, 0)::bigint AS net, created_at
@@ -397,12 +397,37 @@ class TitanBot extends Client {
             LIMIT 10`,
             [guildId]
           ),
+          this.db.db.pool.query(
+            `WITH game_results AS (
+              SELECT user_id, COALESCE((response->>'net')::bigint, (response->>'payout')::bigint - (response->>'bet')::bigint, 0)::bigint AS net, created_at
+              FROM bgames_wager_transactions
+              WHERE game <> 'bmine' AND response->>'action'='play' AND created_at >= ${weekStart}
+              UNION ALL
+              SELECT user_id, (payout - bet)::bigint AS net, created_at
+              FROM bgames_mine_rounds
+              WHERE status <> 'active' AND created_at >= ${weekStart}
+              UNION ALL
+              SELECT user_id, net, created_at
+              FROM bgames_command_game_history
+              WHERE created_at >= ${weekStart}
+            )
+            SELECT user_id,
+              COALESCE(ABS(SUM(net) FILTER (WHERE net < 0)),0)::bigint AS total_losses,
+              COUNT(*) FILTER (WHERE net < 0)::int AS losing_games,
+              COALESCE(MIN(net) FILTER (WHERE net < 0),0)::bigint AS biggest_loss
+            FROM game_results
+            GROUP BY user_id
+            HAVING COALESCE(SUM(net) FILTER (WHERE net < 0),0) < 0
+            ORDER BY total_losses DESC, losing_games DESC
+            LIMIT 10`
+          ),
           this.db.db.pool.query(`SELECT ${weekStart} AS week_start`)
         ]);
         const guild = this.guilds.cache.get(guildId);
         const playerIds = [...new Set([
           ...winnings.rows.map(row => String(row.user_id)),
-          ...robbers.rows.map(row => String(row.robber_id))
+          ...robbers.rows.map(row => String(row.robber_id)),
+          ...losers.rows.map(row => String(row.user_id))
         ])];
         const profiles = await Promise.all(playerIds.map(async userId => {
           const member = await guild?.members.fetch(userId).catch(() => null);
@@ -431,6 +456,13 @@ class TitanBot extends Client {
             avatarUrl:profileMap.get(String(row.robber_id))?.avatarUrl || null,
             successfulRobberies:Number(row.successful_robberies || 0), totalStolen:Number(row.total_stolen || 0),
             uniqueVictims:Number(row.unique_victims || 0)
+          })),
+          weeklyLosers: losers.rows.map((row,index) => ({
+            rank:index+1, userId:row.user_id,
+            username:profileMap.get(String(row.user_id))?.username || 'Barracks Player',
+            avatarUrl:profileMap.get(String(row.user_id))?.avatarUrl || null,
+            totalLosses:Number(row.total_losses || 0), losingGames:Number(row.losing_games || 0),
+            biggestLoss:Math.abs(Number(row.biggest_loss || 0))
           }))
         });
       } catch (error) {
