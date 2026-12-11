@@ -1,5 +1,4 @@
 import {
-import { recordCommandGame } from '../../services/commandGameHistoryService.js';
     ActionRowBuilder,
     ButtonBuilder,
     ButtonStyle,
@@ -10,6 +9,7 @@ import { recordCommandGame } from '../../services/commandGameHistoryService.js';
     SlashCommandBuilder,
     TextDisplayBuilder,
 } from 'discord.js';
+import { recordCommandGame } from '../../services/commandGameHistoryService.js';
 import { removeMoney, addMoney, getEconomyData } from '../../utils/economy.js';
 import { createError, ErrorTypes, withErrorHandling } from '../../utils/errorHandler.js';
 
