@@ -200,6 +200,8 @@ class TitanBot extends Client {
           );
           await this.db.db.pool.query(`CREATE TABLE IF NOT EXISTS marketplace_announcements (idempotency_key VARCHAR(128) PRIMARY KEY, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
           await this.db.db.pool.query(`CREATE TABLE IF NOT EXISTS bgames_wager_transactions (request_id VARCHAR(128) PRIMARY KEY, user_id VARCHAR(20) NOT NULL, game VARCHAR(20) NOT NULL, response JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+          await this.db.db.pool.query(`CREATE TABLE IF NOT EXISTS bgames_command_game_history (id VARCHAR(64) PRIMARY KEY, user_id VARCHAR(20) NOT NULL, guild_id VARCHAR(20) NOT NULL DEFAULT '', game VARCHAR(24) NOT NULL, bet BIGINT NOT NULL DEFAULT 0, payout BIGINT NOT NULL DEFAULT 0, net BIGINT NOT NULL DEFAULT 0, result JSONB NOT NULL DEFAULT '{}'::jsonb, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+          await this.db.db.pool.query(`CREATE INDEX IF NOT EXISTS idx_bgames_command_history_user_date ON bgames_command_game_history(user_id, created_at DESC)`);
           await this.db.db.pool.query(`CREATE TABLE IF NOT EXISTS bgames_mine_rounds (id VARCHAR(64) PRIMARY KEY, user_id VARCHAR(20) NOT NULL, bet BIGINT NOT NULL CHECK (bet > 0), mines JSONB NOT NULL, revealed JSONB NOT NULL DEFAULT '[]'::jsonb, status VARCHAR(16) NOT NULL DEFAULT 'active', payout BIGINT NOT NULL DEFAULT 0, expires_at TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
           await this.db.db.pool.query(`CREATE INDEX IF NOT EXISTS idx_bgames_mine_rounds_user_status ON bgames_mine_rounds (user_id, status, created_at DESC)`);
           return true;
@@ -335,13 +337,17 @@ class TitanBot extends Client {
       try {
         const member = await this.guilds.cache.get(guildId)?.members.fetch(userId).catch(() => null);
         if (!member || member.user.bot) return res.status(403).json({ error: 'Barracks members only' });
-        const [cash, mines, totals] = await Promise.all([
+        const [cash, mines, totals, commandGames] = await Promise.all([
           this.db.db.pool.query(
             "SELECT request_id,game,response,created_at FROM bgames_wager_transactions WHERE user_id=$1 AND game<>'bmine' AND response->>'action'='play' ORDER BY created_at DESC LIMIT 250",
             [userId]
           ),
           this.db.db.pool.query(
             "SELECT id,bet,payout,status,created_at,updated_at FROM bgames_mine_rounds WHERE user_id=$1 AND status<>'active' ORDER BY created_at DESC LIMIT 150",
+            [userId]
+          ),
+          this.db.db.pool.query(
+            "SELECT id,game,bet,payout,net,result,created_at FROM bgames_command_game_history WHERE user_id=$1 ORDER BY created_at DESC LIMIT 250",
             [userId]
           ),
           this.db.db.pool.query(
@@ -358,6 +364,16 @@ class TitanBot extends Client {
           result: row.response?.result || null,
           createdAt: row.created_at
         }));
+        const commandRecords = commandGames.rows.map(row => ({
+          id: row.id,
+          game: row.game,
+          bet: Number(row.bet || 0),
+          payout: Number(row.payout || 0),
+          net: Number(row.net || 0),
+          result: row.result || {},
+          createdAt: row.created_at
+        }));
+        const combinedCashRecords = [...cashRecords, ...commandRecords].sort((a,b) => new Date(b.createdAt) - new Date(a.createdAt));
         const mineRounds = mines.rows.map(row => ({
           id: row.id,
           game: 'bmine',
@@ -370,7 +386,24 @@ class TitanBot extends Client {
         }));
         res.setHeader('Cache-Control', 'no-store');
         const summary = totals.rows[0] || {};
-        return res.json({ cashRecords, mineRounds, summary: { cashRounds:Number(summary.cash_rounds||0), mineRounds:Number(summary.mine_rounds||0), totalRounds:Number(summary.cash_rounds||0)+Number(summary.mine_rounds||0), totalBet:Number(summary.total_bet||0), totalPayout:Number(summary.total_payout||0), wins:Number(summary.wins||0), losses:Number(summary.losses||0), draws:Number(summary.draws||0), biggestWin:Number(summary.biggest_win||0) } });
+        const commandTotals = commandGames.rows.reduce((acc,row) => {
+          const bet=Number(row.bet||0), payout=Number(row.payout||0), net=Number(row.net||0);
+          acc.rounds++; acc.bet+=bet; acc.payout+=payout;
+          if(net>0)acc.wins++; else if(net<0)acc.losses++; else acc.draws++;
+          acc.biggestWin=Math.max(acc.biggestWin,net);
+          return acc;
+        },{rounds:0,bet:0,payout:0,wins:0,losses:0,draws:0,biggestWin:0});
+        return res.json({ cashRecords:combinedCashRecords, mineRounds, summary: {
+          cashRounds:Number(summary.cash_rounds||0)+commandTotals.rounds,
+          mineRounds:Number(summary.mine_rounds||0),
+          totalRounds:Number(summary.cash_rounds||0)+Number(summary.mine_rounds||0)+commandTotals.rounds,
+          totalBet:Number(summary.total_bet||0)+commandTotals.bet,
+          totalPayout:Number(summary.total_payout||0)+commandTotals.payout,
+          wins:Number(summary.wins||0)+commandTotals.wins,
+          losses:Number(summary.losses||0)+commandTotals.losses,
+          draws:Number(summary.draws||0)+commandTotals.draws,
+          biggestWin:Math.max(Number(summary.biggest_win||0),commandTotals.biggestWin)
+        } });
       } catch (error) {
         logger.error('[BGAMES_HISTORY] Could not load player history:', error.message);
         return res.status(500).json({ error: 'Could not load Barracks game history' });
