@@ -1,4 +1,5 @@
 import { SlashCommandBuilder } from 'discord.js';
+import { recordCommandGame } from '../../services/commandGameHistoryService.js';
 import { createEmbed, successEmbed, infoEmbed, warningEmbed } from '../../utils/embeds.js';
 import { getEconomyData, setEconomyData } from '../../utils/economy.js';
 import { withErrorHandling, createError, ErrorTypes } from '../../utils/errorHandler.js';
@@ -103,6 +104,7 @@ cashChange = -betAmount;
 userData.lastGamble = now;
 
             await setEconomyData(client, guildId, userId, userData);
+            await recordCommandGame(client, interaction, 'bgamble', betAmount, win ? Math.floor(betAmount * PAYOUT_MULTIPLIER) : 0, { detail: win ? 'Gamble won' : 'Gamble lost', winChance: Math.round(winChance * 100) });
 
             const newCash = userData.wallet;
 
