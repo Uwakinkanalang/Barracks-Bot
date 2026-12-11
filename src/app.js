@@ -400,22 +400,35 @@ class TitanBot extends Client {
           this.db.db.pool.query(`SELECT ${weekStart} AS week_start`)
         ]);
         const guild = this.guilds.cache.get(guildId);
-        const memberNames = await Promise.all(winnings.rows.map(async row => {
-          const member = await guild?.members.fetch(row.user_id).catch(() => null);
-          return [row.user_id, member?.displayName || member?.user?.globalName || member?.user?.username || 'Barracks Player'];
+        const playerIds = [...new Set([
+          ...winnings.rows.map(row => String(row.user_id)),
+          ...robbers.rows.map(row => String(row.robber_id))
+        ])];
+        const profiles = await Promise.all(playerIds.map(async userId => {
+          const member = await guild?.members.fetch(userId).catch(() => null);
+          const user = member?.user;
+          const fallbackAvatar = `https://cdn.discordapp.com/embed/avatars/${Number(userId) % 6}.png`;
+          return [userId, {
+            username: member?.displayName || user?.globalName || user?.username || 'Barracks Player',
+            avatarUrl: member?.displayAvatarURL({ extension: 'png', size: 64 }) || fallbackAvatar
+          }];
         }));
-        const names = new Map(memberNames);
+        const profileMap = new Map(profiles);
         res.setHeader('Cache-Control', 'no-store');
         return res.json({
           weekStart: period.rows[0]?.week_start || null,
           timezone: 'Asia/Manila',
           weeklyWinnings: winnings.rows.map((row,index) => ({
-            rank:index+1, userId:row.user_id, username:names.get(row.user_id) || 'Barracks Player',
+            rank:index+1, userId:row.user_id,
+            username:profileMap.get(String(row.user_id))?.username || 'Barracks Player',
+            avatarUrl:profileMap.get(String(row.user_id))?.avatarUrl || null,
             totalWinnings:Number(row.total_winnings || 0), winningGames:Number(row.winning_games || 0),
             biggestWin:Number(row.biggest_win || 0)
           })),
           weeklyRobbers: robbers.rows.map((row,index) => ({
-            rank:index+1, robberId:row.robber_id, robberName:row.robber_name,
+            rank:index+1, robberId:row.robber_id,
+            robberName:profileMap.get(String(row.robber_id))?.username || row.robber_name || 'Barracks Player',
+            avatarUrl:profileMap.get(String(row.robber_id))?.avatarUrl || null,
             successfulRobberies:Number(row.successful_robberies || 0), totalStolen:Number(row.total_stolen || 0),
             uniqueVictims:Number(row.unique_victims || 0)
           }))
