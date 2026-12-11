@@ -118,10 +118,9 @@ export default {
             await new Promise(resolve => setTimeout(resolve, FIGHT_DELAY));
 
             const payout = won ? bet * 2 : 0;
-            await recordCommandGame(client, interaction, 'btalpak', bet, payout, { detail: `${winner} won · picked ${game.choice}`, winner, choice: game.choice });
-
             if (won) {
                 await addMoney(client, interaction.guildId, game.userId, payout, 'wallet');
+                await recordCommandGame(client, interaction, 'btalpak', bet, payout, { detail: `${winner} won · picked ${game.choice}`, winner, choice: game.choice });
                 await message.edit({
                     embeds: [buildTalpakEmbed(
                         game,
@@ -132,6 +131,7 @@ export default {
                     components: [buildChoiceButtons(game, true)],
                 });
             } else {
+                await recordCommandGame(client, interaction, 'btalpak', bet, 0, { detail: `${winner} won · picked ${game.choice}`, winner, choice: game.choice });
                 await message.edit({
                     embeds: [buildTalpakEmbed(
                         game,
