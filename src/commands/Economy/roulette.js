@@ -1,4 +1,5 @@
 import { AttachmentBuilder, EmbedBuilder, SlashCommandBuilder } from 'discord.js';
+import { recordCommandGame } from '../../services/commandGameHistoryService.js';
 import { readFileSync } from 'node:fs';
 import { getEconomyData, removeMoney, addMoney } from '../../utils/economy.js';
 import { withErrorHandling, createError, ErrorTypes } from '../../utils/errorHandler.js';
@@ -84,6 +85,7 @@ export default {
         if (payout > 0) {
             await addMoney(client, interaction.guildId, interaction.user.id, payout, 'wallet');
         }
+        await recordCommandGame(client, interaction, 'broulette', bet, payout, { detail: `Number ${number} · ${selection.type}`, number, color: resultColor, betType: selection.type, picked: selection.value, won });
 
         const { emoji } = formatNumber(number);
         const newBalance = wallet - bet + payout;
