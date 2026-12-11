@@ -450,6 +450,23 @@ class TitanBot extends Client {
       }
     });
 
+    app.post('/internal/bgames/notifications/:discordId/read-all', async (req, res) => {
+      if (!authenticateMarketplace(req)) return res.sendStatus(401);
+      if (!await marketplaceTableReady) return res.status(503).json({ error: 'Barracks notification database unavailable' });
+      const userId = String(req.params.discordId || '');
+      const guildId = resolveMarketplaceGuild();
+      if (!guildId) return res.status(503).json({ error: 'Barracks guild is not configured' });
+      if (!/^\\d{17,20}$/.test(userId)) return res.status(400).json({ error: 'Invalid Discord user ID' });
+      try {
+        const member = await this.guilds.cache.get(guildId)?.members.fetch(userId).catch(() => null);
+        if (!member || member.user.bot) return res.status(403).json({ error: 'Barracks members only' });
+        const result = await this.db.db.pool.query('UPDATE bgames_notifications SET read_at=NOW() WHERE user_id=$1 AND read_at IS NULL', [userId]);
+        return res.json({ success: true, markedRead: result.rowCount || 0, unreadCount: 0 });
+      } catch (error) {
+        logger.error('[BGAMES_NOTIFICATIONS] Could not mark inbox read:', error.message);
+        return res.status(500).json({ error: 'Could not update notifications' });
+      }
+    });
     // Private server-authoritative settlement API for the B-Games Activity.
     app.post('/internal/bgames/wager', async (req, res) => {
       if (!authenticateMarketplace(req)) return res.sendStatus(401);
