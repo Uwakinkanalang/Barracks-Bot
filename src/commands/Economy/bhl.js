@@ -1,4 +1,5 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, SlashCommandBuilder } from 'discord.js';
+import { recordCommandGame } from '../../services/commandGameHistoryService.js';
 import { getEconomyData, removeMoney, addMoney } from '../../utils/economy.js';
 import { withErrorHandling, createError, ErrorTypes } from '../../utils/errorHandler.js';
 
@@ -118,6 +119,7 @@ export default {
                 return;
             }
 
+            await recordCommandGame(client, interaction, 'bhl', bet, payout, { detail: tie ? 'Tie · bet returned' : won ? 'Higher/Lower win' : 'Higher/Lower loss', choice, firstCard: first.value, secondCard: second.value, tie });
             const newBalance = wallet - bet + payout;
             const outcome = tie
                 ? '🤝 **TIE! Your bet has been returned.**'
