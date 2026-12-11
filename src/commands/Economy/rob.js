@@ -9,6 +9,7 @@ import { BotConfig } from '../../config/bot.js';
 async function saveRobberyRecord(client, interaction, victimUser, outcome, amountStolen = 0, fineAmount = 0) {
     const pool = client?.db?.db?.pool;
     if (!pool) return false;
+    try {
     await pool.query(`CREATE TABLE IF NOT EXISTS bgames_robbery_history (id VARCHAR(64) PRIMARY KEY, guild_id VARCHAR(20) NOT NULL, robber_id VARCHAR(20) NOT NULL, robber_name VARCHAR(80) NOT NULL, victim_id VARCHAR(20) NOT NULL, victim_name VARCHAR(80) NOT NULL, outcome VARCHAR(16) NOT NULL, amount_stolen BIGINT NOT NULL DEFAULT 0, fine_amount BIGINT NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
     await pool.query(`CREATE TABLE IF NOT EXISTS bgames_notifications (id VARCHAR(96) PRIMARY KEY, user_id VARCHAR(20) NOT NULL, type VARCHAR(32) NOT NULL, title VARCHAR(160) NOT NULL, message TEXT NOT NULL, data JSONB NOT NULL DEFAULT '{}'::jsonb, read_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
     const outcomeText = outcome === 'success'
@@ -30,6 +31,10 @@ async function saveRobberyRecord(client, interaction, victimUser, outcome, amoun
          JSON.stringify({ robberyId: String(interaction.id), robberId: String(interaction.user.id), robberName: interaction.user.username, outcome, amountStolen: Number(amountStolen) || 0 })]
     );
     return true;
+    } catch (error) {
+        console.warn('[B-ROB] Could not save robbery record or notification:', error.message);
+        return false;
+    }
 }
 
 const ROB_COOLDOWN = BotConfig.economy?.cooldowns?.rob ?? 4 * 60 * 60 * 1000;
