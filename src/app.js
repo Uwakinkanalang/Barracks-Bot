@@ -342,7 +342,7 @@ class TitanBot extends Client {
       try {
         const member = await this.guilds.cache.get(guildId)?.members.fetch(userId).catch(() => null);
         if (!member || member.user.bot) return res.status(403).json({ error: 'Barracks members only' });
-        const [cash, mines, commandGames, robberies, totals] = await Promise.all([
+        const [cash, mines, commandGames, robberies, totals, robberyRankings] = await Promise.all([
           this.db.db.pool.query(
             "SELECT request_id,game,response,created_at FROM bgames_wager_transactions WHERE user_id=$1 AND game<>'bmine' AND response->>'action'='play' ORDER BY created_at DESC LIMIT 250",
             [userId]
@@ -358,6 +358,10 @@ class TitanBot extends Client {
           this.db.db.pool.query(
             "SELECT id,robber_id,robber_name,victim_id,victim_name,outcome,amount_stolen,fine_amount,created_at FROM bgames_robbery_history WHERE robber_id=$1 OR victim_id=$1 ORDER BY created_at DESC LIMIT 250",
             [userId]
+          ),
+          this.db.db.pool.query(
+            "SELECT robber_id, MAX(robber_name) AS robber_name, COUNT(*) FILTER (WHERE outcome='success')::int AS successful_robberies, COALESCE(SUM(amount_stolen) FILTER (WHERE outcome='success'),0)::bigint AS total_stolen, COUNT(DISTINCT victim_id) FILTER (WHERE outcome='success')::int AS unique_victims FROM bgames_robbery_history WHERE guild_id=$1 GROUP BY robber_id HAVING COUNT(*) FILTER (WHERE outcome='success') > 0 ORDER BY total_stolen DESC, successful_robberies DESC, robber_name ASC LIMIT 10",
+            [guildId]
           ),
           this.db.db.pool.query(
             "SELECT (SELECT COUNT(*) FROM bgames_wager_transactions WHERE user_id=$1 AND game<>'bmine' AND response->>'action'='play')::int AS cash_rounds,(SELECT COUNT(*) FROM bgames_mine_rounds WHERE user_id=$1 AND status<>'active')::int AS mine_rounds,((SELECT COALESCE(SUM((response->>'bet')::bigint),0) FROM bgames_wager_transactions WHERE user_id=$1 AND game<>'bmine' AND response->>'action'='play')+(SELECT COALESCE(SUM(bet),0) FROM bgames_mine_rounds WHERE user_id=$1 AND status<>'active'))::bigint AS total_bet,((SELECT COALESCE(SUM((response->>'payout')::bigint),0) FROM bgames_wager_transactions WHERE user_id=$1 AND game<>'bmine' AND response->>'action'='play')+(SELECT COALESCE(SUM(payout),0) FROM bgames_mine_rounds WHERE user_id=$1 AND status<>'active'))::bigint AS total_payout,((SELECT COUNT(*) FROM bgames_wager_transactions WHERE user_id=$1 AND game<>'bmine' AND response->>'action'='play' AND (response->>'net')::bigint>0)+(SELECT COUNT(*) FROM bgames_mine_rounds WHERE user_id=$1 AND status<>'active' AND payout>bet))::int AS wins,((SELECT COUNT(*) FROM bgames_wager_transactions WHERE user_id=$1 AND game<>'bmine' AND response->>'action'='play' AND (response->>'net')::bigint<0)+(SELECT COUNT(*) FROM bgames_mine_rounds WHERE user_id=$1 AND status<>'active' AND payout<bet))::int AS losses,((SELECT COUNT(*) FROM bgames_wager_transactions WHERE user_id=$1 AND game<>'bmine' AND response->>'action'='play' AND (response->>'net')::bigint=0)+(SELECT COUNT(*) FROM bgames_mine_rounds WHERE user_id=$1 AND status<>'active' AND payout=bet))::int AS draws,GREATEST(COALESCE((SELECT MAX((response->>'net')::bigint) FROM bgames_wager_transactions WHERE user_id=$1 AND game<>'bmine' AND response->>'action'='play'),0),COALESCE((SELECT MAX(payout-bet) FROM bgames_mine_rounds WHERE user_id=$1 AND status<>'active'),0))::bigint AS biggest_win",
@@ -408,7 +412,7 @@ class TitanBot extends Client {
           acc.biggestWin=Math.max(acc.biggestWin,net);
           return acc;
         },{rounds:0,bet:0,payout:0,wins:0,losses:0,draws:0,biggestWin:0});
-        return res.json({ cashRecords:combinedCashRecords, mineRounds, robberyRecords, summary: {
+        return res.json({ cashRecords:combinedCashRecords, mineRounds, robberyRecords, robberyRankings: robberyRankings.rows.map((row,index) => ({ rank:index+1, robberId:row.robber_id, robberName:row.robber_name, successfulRobberies:Number(row.successful_robberies||0), totalStolen:Number(row.total_stolen||0), uniqueVictims:Number(row.unique_victims||0) })), summary: {
           cashRounds:Number(summary.cash_rounds||0)+commandTotals.rounds,
           mineRounds:Number(summary.mine_rounds||0),
           totalRounds:Number(summary.cash_rounds||0)+Number(summary.mine_rounds||0)+commandTotals.rounds,
