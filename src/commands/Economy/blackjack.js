@@ -1,4 +1,5 @@
 import {
+import { recordCommandGame } from '../../services/commandGameHistoryService.js';
     ActionRowBuilder,
     ButtonBuilder,
     ButtonStyle,
@@ -151,6 +152,7 @@ export default {
         const settle = async payout => {
             if (game.finished) return;
             game.finished = true;
+            await recordCommandGame(client, interaction, 'bblackjack', bet, payout, { detail: payout > bet ? 'Won blackjack' : payout === bet ? 'Push · bet returned' : 'Dealer won', playerTotal: handValue(game.player), dealerTotal: handValue(game.dealer) });
             if (payout > 0) {
                 await addMoney(client, interaction.guildId, interaction.user.id, payout, 'wallet');
                 game.balance += payout;
