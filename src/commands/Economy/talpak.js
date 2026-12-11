@@ -1,4 +1,5 @@
 import {
+import { recordCommandGame } from '../../services/commandGameHistoryService.js';
     ActionRowBuilder,
     ButtonBuilder,
     ButtonStyle,
@@ -140,6 +141,7 @@ export default {
                 });
             }
 
+            await recordCommandGame(client, interaction, 'btalpak', bet, won ? bet * 2 : 0, { detail: `${winner} won · picked ${game.choice}`, winner, choice: game.choice });
             collector.stop('round_finished');
         });
 
@@ -147,6 +149,7 @@ export default {
             if (reason === 'round_finished' || game.finished) return;
             game.finished = true;
             await addMoney(client, interaction.guildId, game.userId, bet, 'wallet');
+            await recordCommandGame(client, interaction, 'btalpak', bet, bet, { detail: 'Timed out · bet refunded', refunded: true });
             await message.edit({
                 embeds: [buildTalpakEmbed(game, '⏰ No pick was made in time. Your bet has been refunded.', 0x808080)],
                 components: [buildChoiceButtons(game, true)],
