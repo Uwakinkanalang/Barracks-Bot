@@ -331,6 +331,25 @@ class TitanBot extends Client {
     });
 
 
+    // Public leaderboard data for the B-Games Rankings page; authenticated by the marketplace secret.
+    app.get('/internal/bgames/robbery-rankings', async (req, res) => {
+      if (!authenticateMarketplace(req)) return res.sendStatus(401);
+      if (!await marketplaceTableReady) return res.status(503).json({ error: 'Barracks wager database unavailable' });
+      const guildId = resolveMarketplaceGuild();
+      if (!guildId) return res.status(503).json({ error: 'Barracks guild is not configured' });
+      try {
+        const result = await this.db.db.pool.query(
+          "SELECT robber_id, MAX(robber_name) AS robber_name, COUNT(*) FILTER (WHERE outcome='success')::int AS successful_robberies, COALESCE(SUM(amount_stolen) FILTER (WHERE outcome='success'),0)::bigint AS total_stolen, COUNT(DISTINCT victim_id) FILTER (WHERE outcome='success')::int AS unique_victims FROM bgames_robbery_history WHERE guild_id=$1 GROUP BY robber_id HAVING COUNT(*) FILTER (WHERE outcome='success') > 0 ORDER BY total_stolen DESC, successful_robberies DESC, robber_name ASC LIMIT 10",
+          [guildId]
+        );
+        res.setHeader('Cache-Control', 'no-store');
+        return res.json({ rankings: result.rows.map((row,index) => ({ rank:index+1, robberId:row.robber_id, robberName:row.robber_name, successfulRobberies:Number(row.successful_robberies||0), totalStolen:Number(row.total_stolen||0), uniqueVictims:Number(row.unique_victims||0) })) });
+      } catch (error) {
+        logger.error('[BGAMES_ROBBERY_RANKINGS] Could not load leaderboard:', error.message);
+        return res.status(500).json({ error: 'Could not load Top Robbers rankings' });
+      }
+    });
+
     // Private, read-only game history for the authenticated B-Games account.
     app.get('/internal/bgames/history/:discordId', async (req, res) => {
       if (!authenticateMarketplace(req)) return res.sendStatus(401);
