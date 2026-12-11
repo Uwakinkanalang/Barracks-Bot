@@ -1,4 +1,5 @@
 import {
+import { recordCommandGame } from '../../services/commandGameHistoryService.js';
     ActionRowBuilder,
     ButtonBuilder,
     ButtonStyle,
@@ -182,6 +183,7 @@ export default {
                 game.finished = true;
                 const payout = game.currentPayout;
                 await addMoney(client, interaction.guildId, interaction.user.id, payout, 'wallet');
+                await recordCommandGame(client, interaction, 'bmine', bet, payout, { detail: `Cashed out · ${game.revealed.size} safe tiles`, safePicks: game.revealed.size });
                 collector.stop('cashed_out');
 
                 return button.update({
@@ -197,6 +199,7 @@ export default {
             if (game.mines.has(index)) {
                 game.finished = true;
                 collector.stop('mine_hit');
+                await recordCommandGame(client, interaction, 'bmine', bet, 0, { detail: 'Mine hit', status: 'lost' });
                 return button.update({
                     components: [buildGameContainer(game, '💥 BOOM! You hit a mine.', `You lost your **₱${bet.toLocaleString()}** bet. Better luck next Soldier.`, true, index)],
                 });
@@ -209,6 +212,7 @@ export default {
                 game.finished = true;
                 const payout = game.currentPayout;
                 await addMoney(client, interaction.guildId, interaction.user.id, payout, 'wallet');
+                await recordCommandGame(client, interaction, 'bmine', bet, payout, { detail: 'Board cleared', safePicks: game.revealed.size });
                 collector.stop('board_cleared');
                 return button.update({
                     components: [buildGameContainer(game, 'Board cleared!', `All safe tiles found! You received **₱${payout.toLocaleString()}**.`, true)],
@@ -236,6 +240,8 @@ export default {
                 if (game.revealed.size === 0) {
                     await addMoney(client, interaction.guildId, interaction.user.id, bet, 'wallet');
                 }
+                const expiredPayout = game.revealed.size > 0 ? game.currentPayout : bet;
+                await recordCommandGame(client, interaction, 'bmine', bet, expiredPayout, { detail: game.revealed.size > 0 ? 'Round expired · cash-out returned' : 'Round expired · bet refunded', safePicks: game.revealed.size, refunded: game.revealed.size === 0 });
             } catch (error) {
                 console.error('[MINES] Failed to settle expired game:', error);
             }
