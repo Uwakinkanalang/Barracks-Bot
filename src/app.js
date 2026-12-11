@@ -337,7 +337,7 @@ class TitanBot extends Client {
       try {
         const member = await this.guilds.cache.get(guildId)?.members.fetch(userId).catch(() => null);
         if (!member || member.user.bot) return res.status(403).json({ error: 'Barracks members only' });
-        const [cash, mines, totals, commandGames] = await Promise.all([
+        const [cash, mines, commandGames, totals] = await Promise.all([
           this.db.db.pool.query(
             "SELECT request_id,game,response,created_at FROM bgames_wager_transactions WHERE user_id=$1 AND game<>'bmine' AND response->>'action'='play' ORDER BY created_at DESC LIMIT 250",
             [userId]
