@@ -335,13 +335,17 @@ class TitanBot extends Client {
       try {
         const member = await this.guilds.cache.get(guildId)?.members.fetch(userId).catch(() => null);
         if (!member || member.user.bot) return res.status(403).json({ error: 'Barracks members only' });
-        const [cash, mines] = await Promise.all([
+        const [cash, mines, totals] = await Promise.all([
           this.db.db.pool.query(
             "SELECT request_id,game,response,created_at FROM bgames_wager_transactions WHERE user_id=$1 AND game<>'bmine' AND response->>'action'='play' ORDER BY created_at DESC LIMIT 250",
             [userId]
           ),
           this.db.db.pool.query(
             "SELECT id,bet,payout,status,created_at,updated_at FROM bgames_mine_rounds WHERE user_id=$1 AND status<>'active' ORDER BY created_at DESC LIMIT 150",
+            [userId]
+          ),
+          this.db.db.pool.query(
+            "SELECT (SELECT COUNT(*) FROM bgames_wager_transactions WHERE user_id=$1 AND game<>'bmine' AND response->>'action'='play')::int AS cash_rounds,(SELECT COUNT(*) FROM bgames_mine_rounds WHERE user_id=$1 AND status<>'active')::int AS mine_rounds,((SELECT COALESCE(SUM((response->>'bet')::bigint),0) FROM bgames_wager_transactions WHERE user_id=$1 AND game<>'bmine' AND response->>'action'='play')+(SELECT COALESCE(SUM(bet),0) FROM bgames_mine_rounds WHERE user_id=$1 AND status<>'active'))::bigint AS total_bet,((SELECT COALESCE(SUM((response->>'payout')::bigint),0) FROM bgames_wager_transactions WHERE user_id=$1 AND game<>'bmine' AND response->>'action'='play')+(SELECT COALESCE(SUM(payout),0) FROM bgames_mine_rounds WHERE user_id=$1 AND status<>'active'))::bigint AS total_payout,((SELECT COUNT(*) FROM bgames_wager_transactions WHERE user_id=$1 AND game<>'bmine' AND response->>'action'='play' AND (response->>'net')::bigint>0)+(SELECT COUNT(*) FROM bgames_mine_rounds WHERE user_id=$1 AND status<>'active' AND payout>bet))::int AS wins,((SELECT COUNT(*) FROM bgames_wager_transactions WHERE user_id=$1 AND game<>'bmine' AND response->>'action'='play' AND (response->>'net')::bigint<0)+(SELECT COUNT(*) FROM bgames_mine_rounds WHERE user_id=$1 AND status<>'active' AND payout<bet))::int AS losses",
             [userId]
           )
         ]);
@@ -365,7 +369,8 @@ class TitanBot extends Client {
           updatedAt: row.updated_at
         }));
         res.setHeader('Cache-Control', 'no-store');
-        return res.json({ cashRecords, mineRounds });
+        const summary = totals.rows[0] || {};
+        return res.json({ cashRecords, mineRounds, summary: { cashRounds:Number(summary.cash_rounds||0), mineRounds:Number(summary.mine_rounds||0), totalRounds:Number(summary.cash_rounds||0)+Number(summary.mine_rounds||0), totalBet:Number(summary.total_bet||0), totalPayout:Number(summary.total_payout||0), wins:Number(summary.wins||0), losses:Number(summary.losses||0) } });
       } catch (error) {
         logger.error('[BGAMES_HISTORY] Could not load player history:', error.message);
         return res.status(500).json({ error: 'Could not load Barracks game history' });
