@@ -232,16 +232,16 @@ export default {
                 if (game.revealed.size > 0 && game.currentPayout > 0) {
                     await addMoney(client, interaction.guildId, interaction.user.id, game.currentPayout, 'wallet');
                 }
-                await message.edit({
-                    components: [buildGameContainer(game, 'Round expired.', game.revealed.size > 0
-                        ? `Your current cash-out of **₱${game.currentPayout.toLocaleString()}** was returned to your wallet.`
-                        : 'Your bet was returned because no tile was selected.', true)],
-                });
                 if (game.revealed.size === 0) {
                     await addMoney(client, interaction.guildId, interaction.user.id, bet, 'wallet');
                 }
                 const expiredPayout = game.revealed.size > 0 ? game.currentPayout : bet;
                 await recordCommandGame(client, interaction, 'bmine', bet, expiredPayout, { detail: game.revealed.size > 0 ? 'Round expired · cash-out returned' : 'Round expired · bet refunded', safePicks: game.revealed.size, refunded: game.revealed.size === 0 });
+                await message.edit({
+                    components: [buildGameContainer(game, 'Round expired.', game.revealed.size > 0
+                        ? `Your current cash-out of **₱${game.currentPayout.toLocaleString()}** was returned to your wallet.`
+                        : 'Your bet was returned because no tile was selected.', true)],
+                });
             } catch (error) {
                 console.error('[MINES] Failed to settle expired game:', error);
             }
