@@ -350,6 +350,82 @@ class TitanBot extends Client {
       }
     });
 
+
+    // Weekly B-Games leaderboards use the Barracks week: Monday 00:00 Asia/Manila.
+    app.get('/internal/bgames/weekly-rankings', async (req, res) => {
+      if (!authenticateMarketplace(req)) return res.sendStatus(401);
+      if (!await marketplaceTableReady) return res.status(503).json({ error: 'Barracks wager database unavailable' });
+      const guildId = resolveMarketplaceGuild();
+      if (!guildId) return res.status(503).json({ error: 'Barracks guild is not configured' });
+      try {
+        const weekStart = "(date_trunc('week', NOW() AT TIME ZONE 'Asia/Manila') AT TIME ZONE 'Asia/Manila')";
+        const [winnings, robbers, period] = await Promise.all([
+          this.db.db.pool.query(
+            `WITH game_results AS (
+              SELECT user_id, COALESCE((response->>'net')::bigint, (response->>'payout')::bigint - (response->>'bet')::bigint, 0)::bigint AS net, created_at
+              FROM bgames_wager_transactions
+              WHERE game <> 'bmine' AND response->>'action'='play' AND created_at >= ${weekStart}
+              UNION ALL
+              SELECT user_id, (payout - bet)::bigint AS net, created_at
+              FROM bgames_mine_rounds
+              WHERE status <> 'active' AND created_at >= ${weekStart}
+              UNION ALL
+              SELECT user_id, net, created_at
+              FROM bgames_command_game_history
+              WHERE created_at >= ${weekStart}
+            )
+            SELECT user_id,
+              COALESCE(SUM(net) FILTER (WHERE net > 0),0)::bigint AS total_winnings,
+              COUNT(*) FILTER (WHERE net > 0)::int AS winning_games,
+              COALESCE(MAX(net) FILTER (WHERE net > 0),0)::bigint AS biggest_win
+            FROM game_results
+            GROUP BY user_id
+            HAVING COALESCE(SUM(net) FILTER (WHERE net > 0),0) > 0
+            ORDER BY total_winnings DESC, biggest_win DESC
+            LIMIT 10`
+          ),
+          this.db.db.pool.query(
+            `SELECT robber_id, MAX(robber_name) AS robber_name,
+              COUNT(*) FILTER (WHERE outcome='success')::int AS successful_robberies,
+              COALESCE(SUM(amount_stolen) FILTER (WHERE outcome='success'),0)::bigint AS total_stolen,
+              COUNT(DISTINCT victim_id) FILTER (WHERE outcome='success')::int AS unique_victims
+            FROM bgames_robbery_history
+            WHERE guild_id=$1 AND created_at >= ${weekStart}
+            GROUP BY robber_id
+            HAVING COUNT(*) FILTER (WHERE outcome='success') > 0
+            ORDER BY total_stolen DESC, successful_robberies DESC
+            LIMIT 10`,
+            [guildId]
+          ),
+          this.db.db.pool.query(`SELECT ${weekStart} AS week_start`)
+        ]);
+        const guild = this.guilds.cache.get(guildId);
+        const memberNames = await Promise.all(winnings.rows.map(async row => {
+          const member = await guild?.members.fetch(row.user_id).catch(() => null);
+          return [row.user_id, member?.displayName || member?.user?.globalName || member?.user?.username || 'Barracks Player'];
+        }));
+        const names = new Map(memberNames);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.json({
+          weekStart: period.rows[0]?.week_start || null,
+          timezone: 'Asia/Manila',
+          weeklyWinnings: winnings.rows.map((row,index) => ({
+            rank:index+1, userId:row.user_id, username:names.get(row.user_id) || 'Barracks Player',
+            totalWinnings:Number(row.total_winnings || 0), winningGames:Number(row.winning_games || 0),
+            biggestWin:Number(row.biggest_win || 0)
+          })),
+          weeklyRobbers: robbers.rows.map((row,index) => ({
+            rank:index+1, robberId:row.robber_id, robberName:row.robber_name,
+            successfulRobberies:Number(row.successful_robberies || 0), totalStolen:Number(row.total_stolen || 0),
+            uniqueVictims:Number(row.unique_victims || 0)
+          }))
+        });
+      } catch (error) {
+        logger.error('[BGAMES_WEEKLY_RANKINGS] Could not load weekly leaderboards:', error.message);
+        return res.status(500).json({ error: 'Could not load weekly rankings' });
+      }
+    });
+
     // Private, read-only game history for the authenticated B-Games account.
     app.get('/internal/bgames/history/:discordId', async (req, res) => {
       if (!authenticateMarketplace(req)) return res.sendStatus(401);
