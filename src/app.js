@@ -701,8 +701,8 @@ class TitanBot extends Client {
         const batch = await channel.messages.fetch({ limit: 60 });
         const messages = [...batch.values()].reverse().filter(message => !message.system).map(message => ({
           id: message.id,
-          author: message.member?.displayName || message.author?.globalName || message.author?.username || 'Barracks',
-          avatarUrl: message.author?.displayAvatarURL?.({ extension: 'png', size: 64 }) || null,
+          author: message.embeds?.[0]?.author?.name || message.member?.displayName || message.author?.globalName || message.author?.username || 'Barracks',
+          avatarUrl: message.embeds?.[0]?.author?.iconURL || message.embeds?.[0]?.author?.icon_url || message.author?.displayAvatarURL?.({ extension: 'png', size: 64 }) || null,
           content: String(message.content || message.embeds?.[0]?.description || '').slice(0, 1800),
           createdAt: message.createdAt?.toISOString?.() || new Date().toISOString()
         })).filter(message => message.content);
