@@ -142,6 +142,7 @@ export default {
         collector.on('end', async collected => {
             if (collected.size === 0) {
                 await addMoney(client, interaction.guildId, interaction.user.id, bet, 'wallet').catch(() => {});
+                await recordCommandGame(client, interaction, 'bhl', bet, bet, { detail: 'Timed out · bet refunded', refunded: true });
                 const timeoutEmbed = new EmbedBuilder()
                     .setColor(0x95A5A6)
                     .setTitle('⏰ HIGHER-LOWER • TIME UP')
