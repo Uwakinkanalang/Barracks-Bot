@@ -324,6 +324,54 @@ class TitanBot extends Client {
     });
 
 
+    // Private, read-only game history for the authenticated B-Games account.
+    app.get('/internal/bgames/history/:discordId', async (req, res) => {
+      if (!authenticateMarketplace(req)) return res.sendStatus(401);
+      if (!await marketplaceTableReady) return res.status(503).json({ error: 'Barracks wager database unavailable' });
+      const guildId = resolveMarketplaceGuild();
+      const userId = String(req.params.discordId || '');
+      if (!guildId) return res.status(503).json({ error: 'Barracks guild is not configured' });
+      if (!/^\\d{17,20}$/.test(userId)) return res.status(400).json({ error: 'Invalid Discord user ID' });
+      try {
+        const member = await this.guilds.cache.get(guildId)?.members.fetch(userId).catch(() => null);
+        if (!member || member.user.bot) return res.status(403).json({ error: 'Barracks members only' });
+        const [cash, mines] = await Promise.all([
+          this.db.db.pool.query(
+            "SELECT request_id,game,response,created_at FROM bgames_wager_transactions WHERE user_id=$1 AND game<>'bmine' AND response->>'action'='play' ORDER BY created_at DESC LIMIT 250",
+            [userId]
+          ),
+          this.db.db.pool.query(
+            "SELECT id,bet,payout,status,created_at,updated_at FROM bgames_mine_rounds WHERE user_id=$1 AND status<>'active' ORDER BY created_at DESC LIMIT 150",
+            [userId]
+          )
+        ]);
+        const cashRecords = cash.rows.map(row => ({
+          id: row.request_id,
+          game: row.game,
+          bet: Number(row.response?.bet || 0),
+          payout: Number(row.response?.payout || 0),
+          net: Number(row.response?.net ?? (Number(row.response?.payout || 0) - Number(row.response?.bet || 0))),
+          result: row.response?.result || null,
+          createdAt: row.created_at
+        }));
+        const mineRounds = mines.rows.map(row => ({
+          id: row.id,
+          game: 'bmine',
+          bet: Number(row.bet),
+          payout: Number(row.payout),
+          net: Number(row.payout) - Number(row.bet),
+          status: row.status,
+          createdAt: row.created_at,
+          updatedAt: row.updated_at
+        }));
+        res.setHeader('Cache-Control', 'no-store');
+        return res.json({ cashRecords, mineRounds });
+      } catch (error) {
+        logger.error('[BGAMES_HISTORY] Could not load player history:', error.message);
+        return res.status(500).json({ error: 'Could not load Barracks game history' });
+      }
+    });
+
     // Private server-authoritative settlement API for the B-Games Activity.
     app.post('/internal/bgames/wager', async (req, res) => {
       if (!authenticateMarketplace(req)) return res.sendStatus(401);
