@@ -520,7 +520,7 @@ class TitanBot extends Client {
           acc.biggestWin=Math.max(acc.biggestWin,net);
           return acc;
         },{rounds:0,bet:0,payout:0,wins:0,losses:0,draws:0,biggestWin:0});
-        return res.json({ cashRecords:combinedCashRecords, mineRounds, robberyRecords, robberyRankings: robberyRankings.rows.map((row,index) => ({ rank:index+1, robberId:row.robber_id, robberName:row.robber_name, successfulRobberies:Number(row.successful_robberies||0), totalStolen:Number(row.total_stolen||0), uniqueVictims:Number(row.unique_victims||0) })), summary: {
+        return res.json({ player: { discordId: member.id, username: member.user.username, displayName: member.displayName || member.user.globalName || member.user.username, avatarUrl: member.displayAvatarURL({ extension: "png", size: 256 }) }, cashRecords:combinedCashRecords, mineRounds, robberyRecords, robberyRankings: robberyRankings.rows.map((row,index) => ({ rank:index+1, robberId:row.robber_id, robberName:row.robber_name, successfulRobberies:Number(row.successful_robberies||0), totalStolen:Number(row.total_stolen||0), uniqueVictims:Number(row.unique_victims||0) })), summary: {
           cashRounds:Number(summary.cash_rounds||0)+commandTotals.rounds,
           mineRounds:Number(summary.mine_rounds||0),
           totalRounds:Number(summary.cash_rounds||0)+Number(summary.mine_rounds||0)+commandTotals.rounds,
