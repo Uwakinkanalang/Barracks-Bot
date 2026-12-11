@@ -680,6 +680,77 @@ class TitanBot extends Client {
       }
     });
 
+
+    // B-Games live chat bridge for one explicitly configured Barracks text channel.
+    app.get('/internal/bgames/chat', async (req, res) => {
+      if (!authenticateMarketplace(req)) return res.sendStatus(401);
+      const guildId = resolveMarketplaceGuild();
+      if (!guildId) return res.status(503).json({ error: 'Barracks guild is not configured' });
+      const channelId = '1137695061501558905';
+      try {
+        const guild = this.guilds.cache.get(guildId);
+        if (!guild) return res.status(503).json({ error: 'Barracks guild is unavailable' });
+        const channel = guild.channels.cache.get(channelId) || await guild.channels.fetch(channelId).catch(() => null);
+        if (!channel?.isTextBased?.() || !channel.messages?.fetch) return res.status(503).json({ error: 'The Barracks chat channel is unavailable.' });
+        const batch = await channel.messages.fetch({ limit: 60 });
+        const messages = [...batch.values()].reverse().filter(message => !message.system).map(message => ({
+          id: message.id,
+          author: message.member?.displayName || message.author?.globalName || message.author?.username || 'Barracks',
+          avatarUrl: message.author?.displayAvatarURL?.({ extension: 'png', size: 64 }) || null,
+          content: String(message.content || message.embeds?.[0]?.description || '').slice(0, 1800),
+          createdAt: message.createdAt?.toISOString?.() || new Date().toISOString()
+        })).filter(message => message.content);
+        res.setHeader('Cache-Control', 'no-store');
+        return res.json({ messages, channelName: channel.name });
+      } catch (error) {
+        logger.warn('[BGAMES_CHAT] Could not read chat:', error.message);
+        return res.status(503).json({ error: 'Could not load the Barracks chat channel.' });
+      }
+    });
+
+    app.post('/internal/bgames/chat', async (req, res) => {
+      if (!authenticateMarketplace(req)) return res.sendStatus(401);
+      const guildId = resolveMarketplaceGuild();
+      const userId = String(req.body?.userId || '');
+      const content = String(req.body?.message || '').trim();
+      if (!guildId) return res.status(503).json({ error: 'Barracks guild is not configured' });
+      if (!/^\\d{17,20}$/.test(userId)) return res.status(400).json({ error: 'Please sign in with your Barracks Discord account.' });
+      if (!content || content.length > 1800) return res.status(400).json({ error: 'Write a message between 1 and 1800 characters.' });
+      try {
+        const guild = this.guilds.cache.get(guildId);
+        if (!guild) return res.status(503).json({ error: 'Barracks guild is unavailable' });
+        let member = guild.members.cache.get(userId);
+        if (!member) { try { member = await guild.members.fetch(userId); } catch {} }
+        if (!member) return res.status(403).json({ error: 'Join the Barracks Discord server to chat.' });
+        const channelId = '1137695061501558905';
+        const channel = guild.channels.cache.get(channelId) || await guild.channels.fetch(channelId).catch(() => null);
+        if (!channel?.isTextBased?.() || !channel.messages?.fetch) return res.status(503).json({ error: 'The Barracks chat channel is unavailable.' });
+        const memberPermissions = channel.permissionsFor(member);
+        const botPermissions = channel.permissionsFor(guild.members.me);
+        if (!memberPermissions?.has(PermissionFlagsBits.ViewChannel) || !memberPermissions?.has(PermissionFlagsBits.SendMessages)) {
+          return res.status(403).json({ error: 'You need permission to view and send messages in this Discord channel.' });
+        }
+        if (!botPermissions?.has(PermissionFlagsBits.ViewChannel) || !botPermissions?.has(PermissionFlagsBits.SendMessages) || !botPermissions?.has(PermissionFlagsBits.EmbedLinks)) {
+          return res.status(503).json({ error: 'Barracks-Bot needs View Channel, Send Messages, and Embed Links permissions in the chat channel.' });
+        }
+        const avatarUrl = member.displayAvatarURL({ extension: 'png', size: 128 });
+        await channel.send({
+          embeds: [{
+            color: 0x287a4b,
+            author: { name: member.displayName || member.user.username, icon_url: avatarUrl },
+            description: content,
+            footer: { text: 'Sent from Barracks B-Games' },
+            timestamp: new Date().toISOString()
+          }],
+          allowedMentions: { parse: [] }
+        });
+        return res.status(201).json({ sent: true });
+      } catch (error) {
+        logger.warn('[BGAMES_CHAT] Could not send chat message:', error.message);
+        return res.status(503).json({ error: 'Could not send your message to Discord.' });
+      }
+    });
+
     // Escrowed two-player B-Chess friendly-match wagers. Both stakes are debited
     // atomically when the invited opponent accepts; settlement is idempotent.
     app.post('/internal/bgames/chess-bet', async (req, res) => {
