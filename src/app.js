@@ -202,6 +202,11 @@ class TitanBot extends Client {
           await this.db.db.pool.query(`CREATE TABLE IF NOT EXISTS bgames_wager_transactions (request_id VARCHAR(128) PRIMARY KEY, user_id VARCHAR(20) NOT NULL, game VARCHAR(20) NOT NULL, response JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
           await this.db.db.pool.query(`CREATE TABLE IF NOT EXISTS bgames_command_game_history (id VARCHAR(64) PRIMARY KEY, user_id VARCHAR(20) NOT NULL, guild_id VARCHAR(20) NOT NULL DEFAULT '', game VARCHAR(24) NOT NULL, bet BIGINT NOT NULL DEFAULT 0, payout BIGINT NOT NULL DEFAULT 0, net BIGINT NOT NULL DEFAULT 0, result JSONB NOT NULL DEFAULT '{}'::jsonb, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
           await this.db.db.pool.query(`CREATE INDEX IF NOT EXISTS idx_bgames_command_history_user_date ON bgames_command_game_history(user_id, created_at DESC)`);
+          await this.db.db.pool.query(`CREATE TABLE IF NOT EXISTS bgames_robbery_history (id VARCHAR(64) PRIMARY KEY, guild_id VARCHAR(20) NOT NULL, robber_id VARCHAR(20) NOT NULL, robber_name VARCHAR(80) NOT NULL, victim_id VARCHAR(20) NOT NULL, victim_name VARCHAR(80) NOT NULL, outcome VARCHAR(16) NOT NULL, amount_stolen BIGINT NOT NULL DEFAULT 0, fine_amount BIGINT NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+          await this.db.db.pool.query(`CREATE INDEX IF NOT EXISTS idx_bgames_robbery_victim_date ON bgames_robbery_history(victim_id, created_at DESC)`);
+          await this.db.db.pool.query(`CREATE INDEX IF NOT EXISTS idx_bgames_robbery_robber_date ON bgames_robbery_history(robber_id, created_at DESC)`);
+          await this.db.db.pool.query(`CREATE TABLE IF NOT EXISTS bgames_notifications (id VARCHAR(96) PRIMARY KEY, user_id VARCHAR(20) NOT NULL, type VARCHAR(32) NOT NULL, title VARCHAR(160) NOT NULL, message TEXT NOT NULL, data JSONB NOT NULL DEFAULT '{}'::jsonb, read_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+          await this.db.db.pool.query(`CREATE INDEX IF NOT EXISTS idx_bgames_notifications_user_date ON bgames_notifications(user_id, created_at DESC)`);
           await this.db.db.pool.query(`CREATE TABLE IF NOT EXISTS bgames_mine_rounds (id VARCHAR(64) PRIMARY KEY, user_id VARCHAR(20) NOT NULL, bet BIGINT NOT NULL CHECK (bet > 0), mines JSONB NOT NULL, revealed JSONB NOT NULL DEFAULT '[]'::jsonb, status VARCHAR(16) NOT NULL DEFAULT 'active', payout BIGINT NOT NULL DEFAULT 0, expires_at TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
           await this.db.db.pool.query(`CREATE INDEX IF NOT EXISTS idx_bgames_mine_rounds_user_status ON bgames_mine_rounds (user_id, status, created_at DESC)`);
           return true;
@@ -337,7 +342,7 @@ class TitanBot extends Client {
       try {
         const member = await this.guilds.cache.get(guildId)?.members.fetch(userId).catch(() => null);
         if (!member || member.user.bot) return res.status(403).json({ error: 'Barracks members only' });
-        const [cash, mines, commandGames, totals] = await Promise.all([
+        const [cash, mines, commandGames, robberies, totals] = await Promise.all([
           this.db.db.pool.query(
             "SELECT request_id,game,response,created_at FROM bgames_wager_transactions WHERE user_id=$1 AND game<>'bmine' AND response->>'action'='play' ORDER BY created_at DESC LIMIT 250",
             [userId]
@@ -348,6 +353,10 @@ class TitanBot extends Client {
           ),
           this.db.db.pool.query(
             "SELECT id,game,bet,payout,net,result,created_at FROM bgames_command_game_history WHERE user_id=$1 ORDER BY created_at DESC LIMIT 250",
+            [userId]
+          ),
+          this.db.db.pool.query(
+            "SELECT id,robber_id,robber_name,victim_id,victim_name,outcome,amount_stolen,fine_amount,created_at FROM bgames_robbery_history WHERE robber_id=$1 OR victim_id=$1 ORDER BY created_at DESC LIMIT 250",
             [userId]
           ),
           this.db.db.pool.query(
@@ -374,6 +383,12 @@ class TitanBot extends Client {
           createdAt: row.created_at
         }));
         const combinedCashRecords = [...cashRecords, ...commandRecords].sort((a,b) => new Date(b.createdAt) - new Date(a.createdAt));
+        const robberyRecords = robberies.rows.map(row => ({
+          id: row.id, robberId: row.robber_id, robberName: row.robber_name,
+          victimId: row.victim_id, victimName: row.victim_name, outcome: row.outcome,
+          amountStolen: Number(row.amount_stolen || 0), fineAmount: Number(row.fine_amount || 0),
+          createdAt: row.created_at, role: String(row.robber_id) === userId ? 'robber' : 'victim'
+        }));
         const mineRounds = mines.rows.map(row => ({
           id: row.id,
           game: 'bmine',
@@ -393,7 +408,7 @@ class TitanBot extends Client {
           acc.biggestWin=Math.max(acc.biggestWin,net);
           return acc;
         },{rounds:0,bet:0,payout:0,wins:0,losses:0,draws:0,biggestWin:0});
-        return res.json({ cashRecords:combinedCashRecords, mineRounds, summary: {
+        return res.json({ cashRecords:combinedCashRecords, mineRounds, robberyRecords, summary: {
           cashRounds:Number(summary.cash_rounds||0)+commandTotals.rounds,
           mineRounds:Number(summary.mine_rounds||0),
           totalRounds:Number(summary.cash_rounds||0)+Number(summary.mine_rounds||0)+commandTotals.rounds,
@@ -407,6 +422,31 @@ class TitanBot extends Client {
       } catch (error) {
         logger.error('[BGAMES_HISTORY] Could not load player history:', error.message);
         return res.status(500).json({ error: 'Could not load Barracks game history' });
+      }
+    });
+
+    // Private notification inbox for the signed-in B-Games member.
+    app.get('/internal/bgames/notifications/:discordId', async (req, res) => {
+      if (!authenticateMarketplace(req)) return res.sendStatus(401);
+      if (!await marketplaceTableReady) return res.status(503).json({ error: 'Barracks notification database unavailable' });
+      const userId = String(req.params.discordId || '');
+      const guildId = resolveMarketplaceGuild();
+      if (!guildId) return res.status(503).json({ error: 'Barracks guild is not configured' });
+      if (!/^\\d{17,20}$/.test(userId)) return res.status(400).json({ error: 'Invalid Discord user ID' });
+      try {
+        const member = await this.guilds.cache.get(guildId)?.members.fetch(userId).catch(() => null);
+        if (!member || member.user.bot) return res.status(403).json({ error: 'Barracks members only' });
+        const result = await this.db.db.pool.query(
+          'SELECT id,type,title,message,data,read_at,created_at FROM bgames_notifications WHERE user_id=$1 ORDER BY created_at DESC LIMIT 50',
+          [userId]
+        );
+        return res.json({
+          notifications: result.rows.map(row => ({ id: row.id, type: row.type, title: row.title, message: row.message, data: row.data || {}, read: Boolean(row.read_at), createdAt: row.created_at })),
+          unreadCount: result.rows.filter(row => !row.read_at).length
+        });
+      } catch (error) {
+        logger.error('[BGAMES_NOTIFICATIONS] Could not load inbox:', error.message);
+        return res.status(500).json({ error: 'Could not load notifications' });
       }
     });
 
