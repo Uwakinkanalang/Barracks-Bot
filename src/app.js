@@ -690,8 +690,14 @@ class TitanBot extends Client {
       try {
         const guild = this.guilds.cache.get(guildId);
         if (!guild) return res.status(503).json({ error: 'Barracks guild is unavailable' });
+        const userId = String(req.query.userId || '');
+        if (!/^\d{17,20}$/.test(userId)) return res.status(400).json({ error: 'Please sign in with your Barracks Discord account.' });
+        let member = guild.members.cache.get(userId);
+        if (!member) { try { member = await guild.members.fetch(userId); } catch {} }
+        if (!member) return res.status(403).json({ error: 'Join the Barracks Discord server to view chat.' });
         const channel = guild.channels.cache.get(channelId) || await guild.channels.fetch(channelId).catch(() => null);
         if (!channel?.isTextBased?.() || !channel.messages?.fetch) return res.status(503).json({ error: 'The Barracks chat channel is unavailable.' });
+        if (!channel.permissionsFor(member)?.has(PermissionFlagsBits.ViewChannel)) return res.status(403).json({ error: 'You do not have permission to view this Discord channel.' });
         const batch = await channel.messages.fetch({ limit: 60 });
         const messages = [...batch.values()].reverse().filter(message => !message.system).map(message => ({
           id: message.id,
@@ -714,7 +720,7 @@ class TitanBot extends Client {
       const userId = String(req.body?.userId || '');
       const content = String(req.body?.message || '').trim();
       if (!guildId) return res.status(503).json({ error: 'Barracks guild is not configured' });
-      if (!/^\\d{17,20}$/.test(userId)) return res.status(400).json({ error: 'Please sign in with your Barracks Discord account.' });
+      if (!/^\d{17,20}$/.test(userId)) return res.status(400).json({ error: 'Please sign in with your Barracks Discord account.' });
       if (!content || content.length > 1800) return res.status(400).json({ error: 'Write a message between 1 and 1800 characters.' });
       try {
         const guild = this.guilds.cache.get(guildId);
