@@ -698,7 +698,9 @@ class TitanBot extends Client {
         const channel = guild.channels.cache.get(channelId) || await guild.channels.fetch(channelId).catch(() => null);
         if (!channel?.isTextBased?.() || !channel.messages?.fetch) return res.status(503).json({ error: 'The Barracks chat channel is unavailable.' });
         if (!channel.permissionsFor(member)?.has(PermissionFlagsBits.ViewChannel)) return res.status(403).json({ error: 'You do not have permission to view this Discord channel.' });
-        const batch = await channel.messages.fetch({ limit: 60 });
+        const after = String(req.query.after || '');
+        if (after && !/^\\d{17,20}$/.test(after)) return res.status(400).json({ error: 'Invalid chat cursor' });
+        const batch = await channel.messages.fetch(after ? { after, limit: 50 } : { limit: 60 });
         const messages = [...batch.values()].reverse().filter(message => !message.system).map(message => ({
           id: message.id,
           author: message.embeds?.[0]?.author?.name || message.member?.displayName || message.author?.globalName || message.author?.username || 'Barracks',
