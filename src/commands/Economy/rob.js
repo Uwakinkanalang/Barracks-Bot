@@ -5,6 +5,33 @@ import { withErrorHandling, createError, ErrorTypes } from '../../utils/errorHan
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { BotConfig } from '../../config/bot.js';
 
+
+async function saveRobberyRecord(client, interaction, victimUser, outcome, amountStolen = 0, fineAmount = 0) {
+    const pool = client?.db?.db?.pool;
+    if (!pool) return false;
+    await pool.query(`CREATE TABLE IF NOT EXISTS bgames_robbery_history (id VARCHAR(64) PRIMARY KEY, guild_id VARCHAR(20) NOT NULL, robber_id VARCHAR(20) NOT NULL, robber_name VARCHAR(80) NOT NULL, victim_id VARCHAR(20) NOT NULL, victim_name VARCHAR(80) NOT NULL, outcome VARCHAR(16) NOT NULL, amount_stolen BIGINT NOT NULL DEFAULT 0, fine_amount BIGINT NOT NULL DEFAULT 0, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS bgames_notifications (id VARCHAR(96) PRIMARY KEY, user_id VARCHAR(20) NOT NULL, type VARCHAR(32) NOT NULL, title VARCHAR(160) NOT NULL, message TEXT NOT NULL, data JSONB NOT NULL DEFAULT '{}'::jsonb, read_at TIMESTAMPTZ, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+    const outcomeText = outcome === 'success'
+        ? `stole ₱${Number(amountStolen).toLocaleString()} from you.`
+        : outcome === 'blocked'
+            ? 'tried to rob you, but your Personal Safe blocked the attempt.'
+            : 'tried to rob you but was caught. Your wallet was not affected.';
+    await pool.query(
+        `INSERT INTO bgames_robbery_history (id,guild_id,robber_id,robber_name,victim_id,victim_name,outcome,amount_stolen,fine_amount)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (id) DO NOTHING`,
+        [String(interaction.id), String(interaction.guildId || ''), String(interaction.user.id), String(interaction.user.username).slice(0,80),
+         String(victimUser.id), String(victimUser.username).slice(0,80), outcome, Math.max(0,Math.trunc(amountStolen)), Math.max(0,Math.trunc(fineAmount))]
+    );
+    await pool.query(
+        `INSERT INTO bgames_notifications (id,user_id,type,title,message,data)
+         VALUES ($1,$2,'robbery',$3,$4,$5::jsonb) ON CONFLICT (id) DO NOTHING`,
+        [`rob:${interaction.id}`, String(victimUser.id), outcome === 'success' ? 'You were robbed!' : 'Robbery attempt detected',
+         ` ${interaction.user.username} ${outcomeText}`,
+         JSON.stringify({ robberyId: String(interaction.id), robberId: String(interaction.user.id), robberName: interaction.user.username, outcome, amountStolen: Number(amountStolen) || 0 })]
+    );
+    return true;
+}
+
 const ROB_COOLDOWN = BotConfig.economy?.cooldowns?.rob ?? 4 * 60 * 60 * 1000;
 const BASE_ROB_SUCCESS_CHANCE = BotConfig.economy?.robSuccessRate ?? 0.4;
 const ROB_PERCENTAGE = 0.15;
@@ -90,6 +117,7 @@ export default {
             if (hasSafe > 0) {
                 robberData.lastRob = now;
                 await setEconomyData(client, guildId, robberId, robberData);
+                await saveRobberyRecord(client, interaction, victimUser, 'blocked');
 
                 return await InteractionHelper.safeEditReply(interaction, {
                     embeds: [
@@ -134,6 +162,10 @@ export default {
 
             await setEconomyData(client, guildId, robberId, robberData);
             await setEconomyData(client, guildId, victimUser.id, victimData);
+            const robberyOutcome = isSuccessful ? 'success' : 'failed';
+            const amountStolen = isSuccessful ? Math.floor((victimData.wallet / (1 - ROB_PERCENTAGE)) * ROB_PERCENTAGE) : 0;
+            const fineAmount = isSuccessful ? 0 : Math.floor((robberData.wallet / (1 - FINE_PERCENTAGE)) * FINE_PERCENTAGE);
+            await saveRobberyRecord(client, interaction, victimUser, robberyOutcome, amountStolen, fineAmount);
 
             resultEmbed
                 .addFields(
