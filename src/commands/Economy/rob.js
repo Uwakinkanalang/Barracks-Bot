@@ -26,7 +26,7 @@ async function saveRobberyRecord(client, interaction, victimUser, outcome, amoun
         `INSERT INTO bgames_notifications (id,user_id,type,title,message,data)
          VALUES ($1,$2,'robbery',$3,$4,$5::jsonb) ON CONFLICT (id) DO NOTHING`,
         [`rob:${interaction.id}`, String(victimUser.id), outcome === 'success' ? 'You were robbed!' : 'Robbery attempt detected',
-         ` ${interaction.user.username} ${outcomeText}`,
+         `${interaction.user.username} ${outcomeText}`,
          JSON.stringify({ robberyId: String(interaction.id), robberId: String(interaction.user.id), robberName: interaction.user.username, outcome, amountStolen: Number(amountStolen) || 0 })]
     );
     return true;
@@ -131,9 +131,11 @@ export default {
 
             const isSuccessful = Math.random() < BASE_ROB_SUCCESS_CHANCE;
             let resultEmbed;
+            let amountStolen = 0;
+            let fineAmount = 0;
 
             if (isSuccessful) {
-                const amountStolen = Math.floor(victimData.wallet * ROB_PERCENTAGE);
+                amountStolen = Math.floor(victimData.wallet * ROB_PERCENTAGE);
 
                 robberData.wallet = (robberData.wallet || 0) + amountStolen;
                 victimData.wallet = (victimData.wallet || 0) - amountStolen;
@@ -143,7 +145,7 @@ export default {
                     `You successfully stole **₱${amountStolen.toLocaleString()}** from ${victimUser.username}!`
                 );
             } else {
-                const fineAmount = Math.floor((robberData.wallet || 0) * FINE_PERCENTAGE);
+                fineAmount = Math.floor((robberData.wallet || 0) * FINE_PERCENTAGE);
 
                 if ((robberData.wallet || 0) < fineAmount) {
                     robberData.wallet = 0;
@@ -163,8 +165,6 @@ export default {
             await setEconomyData(client, guildId, robberId, robberData);
             await setEconomyData(client, guildId, victimUser.id, victimData);
             const robberyOutcome = isSuccessful ? 'success' : 'failed';
-            const amountStolen = isSuccessful ? Math.floor((victimData.wallet / (1 - ROB_PERCENTAGE)) * ROB_PERCENTAGE) : 0;
-            const fineAmount = isSuccessful ? 0 : Math.floor((robberData.wallet / (1 - FINE_PERCENTAGE)) * FINE_PERCENTAGE);
             await saveRobberyRecord(client, interaction, victimUser, robberyOutcome, amountStolen, fineAmount);
 
             resultEmbed
