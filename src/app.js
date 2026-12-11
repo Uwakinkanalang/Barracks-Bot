@@ -619,6 +619,67 @@ class TitanBot extends Client {
     });
 
 
+    // Read-only Barracks announcements feed for the B-Games Welcome page.
+    // Channel IDs can be pinned with BGAMES_NEWS_CHANNEL_IDS; otherwise public
+    // text channels with announcement/news/event/update names are discovered.
+    app.get('/internal/bgames/news', async (req, res) => {
+      if (!authenticateMarketplace(req)) return res.sendStatus(401);
+      const guildId = resolveMarketplaceGuild();
+      if (!guildId) return res.status(503).json({ error: 'Barracks guild is not configured' });
+      try {
+        const guild = this.guilds.cache.get(guildId);
+        if (!guild) return res.status(503).json({ error: 'Barracks guild is unavailable' });
+        const userId = String(req.query.userId || '');
+        let isAdmin = false;
+        if (userId) {
+          if (!/^\d{17,20}$/.test(userId)) return res.status(400).json({ error: 'Invalid Discord user.' });
+          let member = guild.members.cache.get(userId);
+          if (!member) { try { member = await guild.members.fetch(userId); } catch {} }
+          const allowed = (process.env.BGAMES_NEWS_ADMIN_ROLE_IDS || '1466364437622423694,1557784202844446750')
+            .split(',').map(value => value.trim()).filter(Boolean);
+          isAdmin = Boolean(member && allowed.some(roleId => member.roles.cache.has(roleId)));
+        }
+        const pinnedIds = (process.env.BGAMES_NEWS_CHANNEL_IDS || '')
+          .split(',').map(value => value.trim()).filter(id => /^\d{17,20}$/.test(id));
+        const channels = pinnedIds.length
+          ? pinnedIds.map(id => guild.channels.cache.get(id)).filter(Boolean)
+          : [...guild.channels.cache.values()].filter(channel =>
+              channel.isTextBased?.() && !channel.isDMBased?.() &&
+              /(announc|news|event|tournament|update|activity)/i.test(channel.name || '')
+            );
+        const messages = [];
+        for (const channel of channels.slice(0, 12)) {
+          if (!channel.isTextBased?.() || !channel.messages?.fetch) continue;
+          try {
+            const batch = await channel.messages.fetch({ limit: 20 });
+            for (const message of batch.values()) {
+              if (message.author?.bot && !message.embeds?.length && !message.attachments?.size) continue;
+              const embed = message.embeds?.[0];
+              const attachment = message.attachments?.first();
+              const image = embed?.image?.url || embed?.thumbnail?.url ||
+                (attachment?.contentType?.startsWith('image/') ? attachment.url : null);
+              messages.push({
+                id: message.id, channelId: channel.id, channelName: channel.name,
+                content: String(message.content || embed?.description || '').slice(0, 1800),
+                title: String(embed?.title || '').slice(0, 180),
+                imageUrl: image || null,
+                url: message.url, createdAt: message.createdAt?.toISOString?.() || new Date().toISOString(),
+                author: message.member?.displayName || message.author?.globalName || message.author?.username || 'Barracks'
+              });
+            }
+          } catch (error) {
+            logger.warn('[BGAMES_NEWS] Could not read channel ' + channel.id + ': ' + error.message);
+          }
+        }
+        messages.sort((a,b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+        res.setHeader('Cache-Control', 'no-store');
+        return res.json({ isAdmin, announcements: messages.slice(0, 40), channels: channels.map(channel => ({ id: channel.id, name: channel.name })) });
+      } catch (error) {
+        logger.error('[BGAMES_NEWS] Feed request failed:', error.message);
+        return res.status(500).json({ error: 'Could not load Barracks announcements.' });
+      }
+    });
+
     // Escrowed two-player B-Chess friendly-match wagers. Both stakes are debited
     // atomically when the invited opponent accepts; settlement is idempotent.
     app.post('/internal/bgames/chess-bet', async (req, res) => {
