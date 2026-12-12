@@ -420,6 +420,26 @@ class TitanBot extends Client {
       } finally { client.release(); }
     });
 
+
+    app.get('/internal/bhome/wallet/balance/:discordId', async (req, res) => {
+      if (!authenticateBhome(req)) return res.sendStatus(401);
+      const guildId = resolveMarketplaceGuild();
+      const discordId = String(req.params.discordId || '');
+      if (!guildId) return res.status(503).json({ error:'Barracks guild is not configured' });
+      if (!/^\\d{17,20}$/.test(discordId)) return res.status(400).json({ error:'Invalid Discord user ID' });
+      try {
+        const member = await this.guilds.cache.get(guildId)?.members.fetch(discordId).catch(() => null);
+        if (!member || member.user.bot) return res.status(403).json({ error:'Barracks members only' });
+        const account = await getEconomyData(this,guildId,discordId);
+        const wallet = Number(account?.wallet);
+        if (!Number.isSafeInteger(wallet) || wallet < 0) return res.status(503).json({ error:'Could not read Barracks wallet' });
+        return res.json({ discordId,wallet });
+      } catch (error) {
+        logger.error('[BHOME_WALLET] Balance lookup failed:',error.message);
+        return res.status(500).json({ error:'Could not read Barracks wallet' });
+      }
+    });
+
     // Public leaderboard data for the B-Games Rankings page; authenticated by the marketplace secret.
     app.get('/internal/bgames/robbery-rankings', async (req, res) => {
       if (!authenticateMarketplace(req)) return res.sendStatus(401);
