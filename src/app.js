@@ -1505,6 +1505,7 @@ class TitanBot extends Client {
         commandCount: commands.length,
         commands,
         inviteUrl,
+        discordClientId: clientId || null,
         updatedAt: new Date().toISOString()
       });
     });
