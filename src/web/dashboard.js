@@ -1171,6 +1171,8 @@ export function registerDashboardRoutes(app, bot) {
     await setInDb(key, entries);
   };
   const applyClanAutoNick = async (member) => {
+    // AFK names are intentionally kept as [AFK] username; never re-apply a clan tag while AFK.
+    if (/^\\[AFK\\](?:\\s|$)/iu.test(String(member.nickname || ''))) return;
     const stateKey = `guild:${member.guild.id}:autonick_member:${member.id}`;
     const previous = await getFromDb(stateKey, null);
     const stored = await getFromDb(`guild:${member.guild.id}:autonick_roles`, []);
