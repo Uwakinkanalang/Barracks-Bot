@@ -227,6 +227,15 @@ class TitanBot extends Client {
         timingSafeEqual(expectedBuffer, suppliedBuffer);
     };
 
+    const authenticateBhome = (req) => {
+      const secret = process.env.BHOME_API_SECRET || '';
+      const supplied = String(req.headers.authorization || '').replace(/^Bearer\\s+/i, '');
+      if (!secret || !supplied) return false;
+      const expectedBuffer = Buffer.from(secret);
+      const suppliedBuffer = Buffer.from(supplied);
+      return expectedBuffer.length === suppliedBuffer.length && timingSafeEqual(expectedBuffer,suppliedBuffer);
+    };
+
     const resolveMarketplaceGuild = () => {
       const configured = process.env.MARKETPLACE_GUILD_ID;
       if (configured && this.guilds.cache.has(configured)) return configured;
@@ -337,7 +346,7 @@ class TitanBot extends Client {
     // Private B-Home wallet bridge. Only the authenticated B-Home server may
     // request a catalog-priced debit or harvest/product-sale credit.
     app.post('/internal/bhome/wallet/transaction', async (req, res) => {
-      if (!authenticateMarketplace(req)) return res.sendStatus(401);
+      if (!authenticateBhome(req)) return res.sendStatus(401);
       if (!await marketplaceTableReady) return res.status(503).json({ error: 'Barracks economy database unavailable' });
       const guildId = resolveMarketplaceGuild();
       const discordId = String(req.body?.discordId || '');
