@@ -4,11 +4,7 @@ import { getAFKKey } from '../../utils/database.js';
 const AFK_PREFIX = '[AFK] ';
 
 function removeAfkPrefix(name) {
-  let cleaned = name ?? '';
-  while (cleaned.startsWith(AFK_PREFIX)) {
-    cleaned = cleaned.slice(AFK_PREFIX.length);
-  }
-  return cleaned;
+  return String(name ?? '').replace(/^(?:\\[AFK\\]\\s*)+/iu, '').trimStart();
 }
 
 export default {
@@ -35,7 +31,11 @@ export default {
 
     const currentNickname = member?.nickname ?? null;
     const fallbackName = member?.user.globalName ?? member?.user.username ?? interaction.user.username;
-    const cleanCurrentName = removeAfkPrefix(currentNickname ?? fallbackName);
+    const autoNickState = member
+      ? await interaction.client.db.get(`guild:${interaction.guildId}:autonick_member:${member.id}`, null)
+      : null;
+    // Use AutoNick's saved untagged nickname so the clan logo never appears before [AFK].
+    const cleanCurrentName = removeAfkPrefix(autoNickState?.originalNickname ?? currentNickname ?? fallbackName);
 
     const status = {
       reason,
