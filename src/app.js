@@ -199,6 +199,8 @@ class TitanBot extends Client {
             `ALTER TABLE marketplace_transfers ADD COLUMN IF NOT EXISTS platform_fee_bcash BIGINT NOT NULL DEFAULT 0`
           );
           await this.db.db.pool.query(`CREATE TABLE IF NOT EXISTS marketplace_announcements (idempotency_key VARCHAR(128) PRIMARY KEY, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+          await this.db.db.pool.query(`CREATE TABLE IF NOT EXISTS bhome_wallet_transactions (request_id VARCHAR(128) PRIMARY KEY, guild_id VARCHAR(20) NOT NULL, discord_id VARCHAR(20) NOT NULL, delta BIGINT NOT NULL, reason VARCHAR(40) NOT NULL, wallet_after BIGINT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+          await this.db.db.pool.query(`CREATE INDEX IF NOT EXISTS idx_bhome_wallet_transactions_discord_date ON bhome_wallet_transactions(discord_id,created_at DESC)`);
           await this.db.db.pool.query(`CREATE TABLE IF NOT EXISTS bgames_wager_transactions (request_id VARCHAR(128) PRIMARY KEY, user_id VARCHAR(20) NOT NULL, game VARCHAR(20) NOT NULL, response JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
           await this.db.db.pool.query(`CREATE TABLE IF NOT EXISTS bgames_command_game_history (id VARCHAR(64) PRIMARY KEY, user_id VARCHAR(20) NOT NULL, guild_id VARCHAR(20) NOT NULL DEFAULT '', game VARCHAR(24) NOT NULL, bet BIGINT NOT NULL DEFAULT 0, payout BIGINT NOT NULL DEFAULT 0, net BIGINT NOT NULL DEFAULT 0, result JSONB NOT NULL DEFAULT '{}'::jsonb, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
           await this.db.db.pool.query(`CREATE INDEX IF NOT EXISTS idx_bgames_command_history_user_date ON bgames_command_game_history(user_id, created_at DESC)`);
@@ -330,6 +332,84 @@ class TitanBot extends Client {
       }
     });
 
+
+
+    // Private B-Home wallet bridge. Only the authenticated B-Home server may
+    // request a catalog-priced debit or harvest/product-sale credit.
+    app.post('/internal/bhome/wallet/transaction', async (req, res) => {
+      if (!authenticateMarketplace(req)) return res.sendStatus(401);
+      if (!await marketplaceTableReady) return res.status(503).json({ error: 'Barracks economy database unavailable' });
+      const guildId = resolveMarketplaceGuild();
+      const discordId = String(req.body?.discordId || '');
+      const requestId = String(req.body?.requestId || '');
+      const delta = Number(req.body?.delta);
+      const reason = String(req.body?.reason || '');
+      const allowedReasons = new Set(['seed_purchase','crop_sale','product_sale','furniture_purchase','outfit_purchase','accessory_purchase']);
+      if (!guildId) return res.status(503).json({ error: 'Barracks guild is not configured' });
+      if (!/^\\d{17,20}$/.test(discordId)) return res.status(400).json({ error: 'Invalid Discord user ID' });
+      if (!/^[A-Za-z0-9:_-]{8,128}$/.test(requestId)) return res.status(400).json({ error: 'Invalid transaction ID' });
+      if (!Number.isSafeInteger(delta) || delta === 0 || Math.abs(delta) > 100000000) return res.status(400).json({ error: 'Invalid wallet adjustment' });
+      if (!allowedReasons.has(reason) || (delta < 0 && !reason.endsWith('_purchase')) || (delta > 0 && !['crop_sale','product_sale'].includes(reason))) {
+        return res.status(400).json({ error: 'Invalid B-Home transaction type' });
+      }
+      const member = await this.guilds.cache.get(guildId)?.members.fetch(discordId).catch(() => null);
+      if (!member || member.user.bot) return res.status(403).json({ error: 'Barracks members only' });
+      const account = await getEconomyData(this,guildId,discordId);
+      if (!Number.isSafeInteger(Number(account?.wallet)) || Number(account.wallet) < 0) return res.status(503).json({ error: 'Could not load Barracks wallet' });
+      const pool = this.db.db.pool;
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const prior = await client.query(
+          'SELECT discord_id,delta,reason,wallet_after FROM bhome_wallet_transactions WHERE request_id=$1 FOR UPDATE',
+          [requestId]
+        );
+        if (prior.rows.length) {
+          const saved = prior.rows[0];
+          if (saved.discord_id !== discordId || Number(saved.delta) !== delta || saved.reason !== reason) {
+            await client.query('ROLLBACK');
+            return res.status(409).json({ error: 'Transaction ID already used for a different request' });
+          }
+          await client.query('COMMIT');
+          return res.json({ success:true,duplicate:true,wallet:Number(saved.wallet_after) });
+        }
+        await client.query('INSERT INTO guilds (id,created_at) VALUES ($1,NOW()) ON CONFLICT (id) DO NOTHING',[guildId]);
+        await client.query('INSERT INTO users (id,created_at) VALUES ($1,NOW()) ON CONFLICT (id) DO NOTHING',[discordId]);
+        await client.query(
+          'INSERT INTO economy (guild_id,user_id,balance,bank,data,updated_at) VALUES ($1,$2,$3,$4,$5::jsonb,NOW()) ON CONFLICT (guild_id,user_id) DO NOTHING',
+          [guildId,discordId,Number(account.wallet),Number(account.bank)||0,JSON.stringify(account)]
+        );
+        const economy = await client.query('SELECT data,balance FROM economy WHERE guild_id=$1 AND user_id=$2 FOR UPDATE',[guildId,discordId]);
+        const key='global:economy:'+discordId;
+        await client.query('INSERT INTO temp_data (key,value,expires_at) VALUES ($1,$2::jsonb,NULL) ON CONFLICT (key) DO NOTHING',[key,JSON.stringify(economy.rows[0]?.data||{})]);
+        const temp = await client.query('SELECT value FROM temp_data WHERE key=$1 FOR UPDATE',[key]);
+        const stored = temp.rows[0]?.value || economy.rows[0]?.data || {};
+        const wallet = Number(stored.wallet ?? economy.rows[0]?.balance);
+        const nextWallet = wallet + delta;
+        if (!Number.isSafeInteger(wallet) || wallet < 0 || !Number.isSafeInteger(nextWallet) || nextWallet < 0) {
+          await client.query('ROLLBACK');
+          return res.status(409).json({ error: delta < 0 ? 'Insufficient bCash' : 'Wallet balance limit reached' });
+        }
+        await client.query(
+          "UPDATE economy SET balance=$3,data=jsonb_set(COALESCE(data,'{}'::jsonb),'{wallet}',to_jsonb($3::bigint),true),updated_at=NOW() WHERE guild_id=$1 AND user_id=$2",
+          [guildId,discordId,nextWallet]
+        );
+        await client.query(
+          "UPDATE temp_data SET value=jsonb_set(COALESCE(value,'{}'::jsonb),'{wallet}',to_jsonb($2::bigint),true),expires_at=NULL WHERE key=$1",
+          [key,nextWallet]
+        );
+        await client.query(
+          'INSERT INTO bhome_wallet_transactions (request_id,guild_id,discord_id,delta,reason,wallet_after) VALUES ($1,$2,$3,$4,$5,$6)',
+          [requestId,guildId,discordId,delta,reason,nextWallet]
+        );
+        await client.query('COMMIT');
+        return res.json({ success:true,duplicate:false,wallet:nextWallet });
+      } catch (error) {
+        await client.query('ROLLBACK').catch(()=>{});
+        logger.error('[BHOME_WALLET] Transaction failed safely:',error.message);
+        return res.status(500).json({ error:'B-Home wallet transaction failed safely' });
+      } finally { client.release(); }
+    });
 
     // Public leaderboard data for the B-Games Rankings page; authenticated by the marketplace secret.
     app.get('/internal/bgames/robbery-rankings', async (req, res) => {
