@@ -4,7 +4,7 @@ import { getAFKKey } from '../../utils/database.js';
 const AFK_PREFIX = '[AFK] ';
 
 function removeAfkPrefix(name) {
-  return String(name ?? '').replace(/^(?:\\[AFK\\]\\s*)+/iu, '').trimStart();
+  return String(name ?? '').replace(/^(?:\[AFK\]\s*)+/iu, '').trimStart();
 }
 
 export default {
