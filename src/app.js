@@ -229,7 +229,7 @@ class TitanBot extends Client {
 
     const authenticateBhome = (req) => {
       const secret = process.env.BHOME_API_SECRET || '';
-      const supplied = String(req.headers.authorization || '').replace(/^Bearer\\s+/i, '');
+      const supplied = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
       if (!secret || !supplied) return false;
       const expectedBuffer = Buffer.from(secret);
       const suppliedBuffer = Buffer.from(supplied);
@@ -355,7 +355,7 @@ class TitanBot extends Client {
       const reason = String(req.body?.reason || '');
       const allowedReasons = new Set(['seed_purchase','crop_sale','product_sale','furniture_purchase','outfit_purchase','accessory_purchase']);
       if (!guildId) return res.status(503).json({ error: 'Barracks guild is not configured' });
-      if (!/^\\d{17,20}$/.test(discordId)) return res.status(400).json({ error: 'Invalid Discord user ID' });
+      if (!/^\d{17,20}$/.test(discordId)) return res.status(400).json({ error: 'Invalid Discord user ID' });
       if (!/^[A-Za-z0-9:_-]{8,128}$/.test(requestId)) return res.status(400).json({ error: 'Invalid transaction ID' });
       if (!Number.isSafeInteger(delta) || delta === 0 || Math.abs(delta) > 100000000) return res.status(400).json({ error: 'Invalid wallet adjustment' });
       if (!allowedReasons.has(reason) || (delta < 0 && !reason.endsWith('_purchase')) || (delta > 0 && !['crop_sale','product_sale'].includes(reason))) {
@@ -689,7 +689,7 @@ class TitanBot extends Client {
       const userId = String(req.params.discordId || '');
       const guildId = resolveMarketplaceGuild();
       if (!guildId) return res.status(503).json({ error: 'Barracks guild is not configured' });
-      if (!/^\\d{17,20}$/.test(userId)) return res.status(400).json({ error: 'Invalid Discord user ID' });
+      if (!/^\d{17,20}$/.test(userId)) return res.status(400).json({ error: 'Invalid Discord user ID' });
       try {
         const member = await this.guilds.cache.get(guildId)?.members.fetch(userId).catch(() => null);
         if (!member || member.user.bot) return res.status(403).json({ error: 'Barracks members only' });
