@@ -290,6 +290,21 @@ TitanBot requires the following Discord intents:
 - **Connect**
 
 
+## Restaurant City Classic integration
+
+Barracks-Bot includes the `/restaurant` command group:
+
+- `/restaurant profile` — view your linked restaurant profile; optionally choose another linked member.
+- `/restaurant leaderboard` — show the top Restaurant City players.
+- `/restaurant invite` — share the game URL.
+
+Configure these variables on the bot service:
+
+- `GAME_API_URL=https://restaurant-city-classic-production.up.railway.app`
+- `GAME_API_SECRET` — the same private random secret configured as `DISCORD_BOT_API_SECRET` on the game service.
+
+The game service exposes read-only bot endpoints protected by this shared secret. Do not commit the secret or post it in Discord.
+
 ## Barracks Calendar
 
 The Barracks Calendar is managed with the `/calendar` slash command and stores events in the bot's existing per-guild database.
