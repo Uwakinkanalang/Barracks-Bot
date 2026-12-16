@@ -444,6 +444,8 @@ class TitanBot extends Client {
     // restaurant items, outfits and coin packs, but the restaurant can never mint bCash.
     // The B-Games server prices every purchase from its catalog; this endpoint just debits
     // atomically, once per requestId, and keeps an auditable ledger.
+    // Bistro Block wallet changes. Debits shop purchases and restaurant costs; 'restaurant_earnings' credits
+    // customer payments (B-Games rate-limits those before calling). Idempotent per requestId.
     app.post('/internal/bistro/wallet/debit', async (req, res) => {
       if (!authenticateMarketplace(req)) return res.sendStatus(401);
       if (!await marketplaceTableReady) return res.status(503).json({ error: 'Barracks economy database unavailable' });
@@ -457,7 +459,8 @@ class TitanBot extends Client {
       if (!/^\d{17,20}$/.test(discordId)) return res.status(400).json({ error: 'Invalid Discord user ID' });
       if (!/^[A-Za-z0-9:_-]{8,128}$/.test(requestId)) return res.status(400).json({ error: 'Invalid transaction ID' });
       if (!Number.isSafeInteger(amount) || amount <= 0 || amount > 1000000) return res.status(400).json({ error: 'Invalid amount' });
-      if (!['furniture_purchase', 'outfit_purchase', 'currency_purchase'].includes(reason)) return res.status(400).json({ error: 'Invalid Bistro transaction type' });
+      if (!['furniture_purchase', 'outfit_purchase', 'currency_purchase', 'restaurant_costs', 'restaurant_earnings'].includes(reason)) return res.status(400).json({ error: 'Invalid Bistro transaction type' });
+      const credit = reason === 'restaurant_earnings'; // customers paid the player's restaurant -> adds bCash
       const member = await this.guilds.cache.get(guildId)?.members.fetch(discordId).catch(() => null);
       if (!member || member.user.bot) return res.status(403).json({ error: 'Barracks members only' });
       const account = await getEconomyData(this, guildId, discordId);
@@ -486,7 +489,7 @@ class TitanBot extends Client {
         const temp = await client.query('SELECT value FROM temp_data WHERE key=$1 FOR UPDATE', [key]);
         const stored = temp.rows[0]?.value || economy.rows[0]?.data || {};
         const wallet = Number(stored.wallet ?? economy.rows[0]?.balance);
-        const nextWallet = wallet - amount;
+        const nextWallet = credit ? wallet + amount : wallet - amount;
         if (!Number.isSafeInteger(wallet) || wallet < 0 || !Number.isSafeInteger(nextWallet) || nextWallet < 0) {
           await client.query('ROLLBACK');
           return res.status(409).json({ error: 'Insufficient bCash', wallet: Number.isSafeInteger(wallet) ? wallet : undefined });
@@ -498,7 +501,7 @@ class TitanBot extends Client {
         return res.json({ success: true, duplicate: false, wallet: nextWallet });
       } catch (error) {
         await client.query('ROLLBACK').catch(() => {});
-        logger.error('[BISTRO_WALLET] Debit failed safely:', error.message);
+        logger.error('[BISTRO_WALLET] Transaction failed safely:', error.message);
         return res.status(500).json({ error: 'Bistro wallet transaction failed safely' });
       } finally { client.release(); }
     });
