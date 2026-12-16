@@ -440,6 +440,88 @@ class TitanBot extends Client {
       }
     });
 
+    // Private Bistro Block (B-Games) wallet bridge. DEBIT ONLY: players can spend bCash on
+    // restaurant items, outfits and coin packs, but the restaurant can never mint bCash.
+    // The B-Games server prices every purchase from its catalog; this endpoint just debits
+    // atomically, once per requestId, and keeps an auditable ledger.
+    app.post('/internal/bistro/wallet/debit', async (req, res) => {
+      if (!authenticateMarketplace(req)) return res.sendStatus(401);
+      if (!await marketplaceTableReady) return res.status(503).json({ error: 'Barracks economy database unavailable' });
+      const guildId = resolveMarketplaceGuild();
+      const discordId = String(req.body?.discordId || '');
+      const requestId = String(req.body?.requestId || '');
+      const amount = Number(req.body?.amount);
+      const reason = String(req.body?.reason || '');
+      const sku = String(req.body?.sku || '').slice(0, 64);
+      if (!guildId) return res.status(503).json({ error: 'Barracks guild is not configured' });
+      if (!/^\d{17,20}$/.test(discordId)) return res.status(400).json({ error: 'Invalid Discord user ID' });
+      if (!/^[A-Za-z0-9:_-]{8,128}$/.test(requestId)) return res.status(400).json({ error: 'Invalid transaction ID' });
+      if (!Number.isSafeInteger(amount) || amount <= 0 || amount > 1000000) return res.status(400).json({ error: 'Invalid amount' });
+      if (!['furniture_purchase', 'outfit_purchase', 'currency_purchase'].includes(reason)) return res.status(400).json({ error: 'Invalid Bistro transaction type' });
+      const member = await this.guilds.cache.get(guildId)?.members.fetch(discordId).catch(() => null);
+      if (!member || member.user.bot) return res.status(403).json({ error: 'Barracks members only' });
+      const account = await getEconomyData(this, guildId, discordId);
+      if (!Number.isSafeInteger(Number(account?.wallet)) || Number(account.wallet) < 0) return res.status(503).json({ error: 'Could not load Barracks wallet' });
+      const pool = this.db.db.pool;
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(`CREATE TABLE IF NOT EXISTS bistro_wallet_transactions (request_id VARCHAR(128) PRIMARY KEY, guild_id VARCHAR(20) NOT NULL, discord_id VARCHAR(20) NOT NULL, amount BIGINT NOT NULL CHECK (amount > 0), reason VARCHAR(40) NOT NULL, sku VARCHAR(64) NOT NULL DEFAULT '', wallet_after BIGINT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`);
+        const prior = await client.query('SELECT discord_id, amount, reason, wallet_after FROM bistro_wallet_transactions WHERE request_id=$1 FOR UPDATE', [requestId]);
+        if (prior.rows.length) {
+          const saved = prior.rows[0];
+          await client.query('COMMIT');
+          if (saved.discord_id !== discordId || Number(saved.amount) !== amount || saved.reason !== reason) return res.status(409).json({ error: 'Transaction ID already used for a different request' });
+          return res.json({ success: true, duplicate: true, wallet: Number(saved.wallet_after) });
+        }
+        await client.query('INSERT INTO guilds (id,created_at) VALUES ($1,NOW()) ON CONFLICT (id) DO NOTHING', [guildId]);
+        await client.query('INSERT INTO users (id,created_at) VALUES ($1,NOW()) ON CONFLICT (id) DO NOTHING', [discordId]);
+        await client.query(
+          'INSERT INTO economy (guild_id,user_id,balance,bank,data,updated_at) VALUES ($1,$2,$3,$4,$5::jsonb,NOW()) ON CONFLICT (guild_id,user_id) DO NOTHING',
+          [guildId, discordId, Number(account.wallet), Number(account.bank) || 0, JSON.stringify(account)]
+        );
+        const economy = await client.query('SELECT data,balance FROM economy WHERE guild_id=$1 AND user_id=$2 FOR UPDATE', [guildId, discordId]);
+        const key = 'global:economy:' + discordId;
+        await client.query('INSERT INTO temp_data (key,value,expires_at) VALUES ($1,$2::jsonb,NULL) ON CONFLICT (key) DO NOTHING', [key, JSON.stringify(economy.rows[0]?.data || {})]);
+        const temp = await client.query('SELECT value FROM temp_data WHERE key=$1 FOR UPDATE', [key]);
+        const stored = temp.rows[0]?.value || economy.rows[0]?.data || {};
+        const wallet = Number(stored.wallet ?? economy.rows[0]?.balance);
+        const nextWallet = wallet - amount;
+        if (!Number.isSafeInteger(wallet) || wallet < 0 || !Number.isSafeInteger(nextWallet) || nextWallet < 0) {
+          await client.query('ROLLBACK');
+          return res.status(409).json({ error: 'Insufficient bCash', wallet: Number.isSafeInteger(wallet) ? wallet : undefined });
+        }
+        await client.query("UPDATE economy SET balance=$3,data=jsonb_set(COALESCE(data,'{}'::jsonb),'{wallet}',to_jsonb($3::bigint),true),updated_at=NOW() WHERE guild_id=$1 AND user_id=$2", [guildId, discordId, nextWallet]);
+        await client.query("UPDATE temp_data SET value=jsonb_set(COALESCE(value,'{}'::jsonb),'{wallet}',to_jsonb($2::bigint),true),expires_at=NULL WHERE key=$1", [key, nextWallet]);
+        await client.query('INSERT INTO bistro_wallet_transactions (request_id,guild_id,discord_id,amount,reason,sku,wallet_after) VALUES ($1,$2,$3,$4,$5,$6,$7)', [requestId, guildId, discordId, amount, reason, sku, nextWallet]);
+        await client.query('COMMIT');
+        return res.json({ success: true, duplicate: false, wallet: nextWallet });
+      } catch (error) {
+        await client.query('ROLLBACK').catch(() => {});
+        logger.error('[BISTRO_WALLET] Debit failed safely:', error.message);
+        return res.status(500).json({ error: 'Bistro wallet transaction failed safely' });
+      } finally { client.release(); }
+    });
+
+    // Bistro Block notifications (hired as staff, gifts, ratings) into the B-Games notification feed.
+    app.post('/internal/bistro/notify', async (req, res) => {
+      if (!authenticateMarketplace(req)) return res.sendStatus(401);
+      if (!await marketplaceTableReady) return res.status(503).json({ error: 'Barracks notification database unavailable' });
+      const discordId = String(req.body?.discordId || '');
+      if (!/^\d{17,20}$/.test(discordId)) return res.status(400).json({ error: 'Invalid Discord user ID' });
+      const title = String(req.body?.title || '').slice(0, 160), message = String(req.body?.message || '').slice(0, 600);
+      if (!title || !message) return res.status(400).json({ error: 'Title and message are required' });
+      const data = req.body?.data && typeof req.body.data === 'object' ? req.body.data : {};
+      try {
+        const id = 'bistro-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+        await this.db.db.pool.query('INSERT INTO bgames_notifications (id,user_id,type,title,message,data) VALUES ($1,$2,$3,$4,$5,$6::jsonb)', [id, discordId, 'bistro', title, message, JSON.stringify({ ...data, game: 'bistro' })]);
+        return res.json({ success: true, id });
+      } catch (error) {
+        logger.error('[BISTRO_NOTIFY] Failed:', error.message);
+        return res.status(500).json({ error: 'Could not create notification' });
+      }
+    });
+
     // Public leaderboard data for the B-Games Rankings page; authenticated by the marketplace secret.
     app.get('/internal/bgames/robbery-rankings', async (req, res) => {
       if (!authenticateMarketplace(req)) return res.sendStatus(401);
