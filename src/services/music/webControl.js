@@ -68,10 +68,12 @@ export function registerMusicControlRoutes(app, client) {
       const voiceChannelId = member.voice?.channelId;
       if (!voiceChannelId) return res.status(403).json({ error: 'Join a Discord voice channel first.' });
       const voiceChannel = member.voice.channel || await guild.channels.fetch(voiceChannelId);
-      const textChannel = guild.channels.cache.get(String(req.body?.textChannelId || '')) ||
+      // Post the player in the voice channel the user is currently in.
+      // Fall back to a configured or accessible text channel only if needed.
+      const textChannel = voiceChannel ||
+        guild.channels.cache.get(String(req.body?.textChannelId || '')) ||
         guild.systemChannel ||
-        guild.channels.cache.find(channel => channel.isTextBased?.() && channel.viewable) ||
-        voiceChannel;
+        guild.channels.cache.find(channel => channel.isTextBased?.() && channel.viewable);
       const interaction = { guild, guildId, member, user: member.user, channel: textChannel };
       const player = getPlayer(client, guildId);
       if (action !== 'play' && player?.voiceChannel && player.voiceChannel !== voiceChannelId) {
