@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import {
-  getPlayer, playQuery, skipTrack, pausePlayback, resumePlayback,
-  shuffleQueue, setLoopMode, setVolume, clearQueue, leaveVoiceChannel,
+  getPlayer, playQuery, playNowQuery, skipTrack, pausePlayback, resumePlayback,
+  shuffleQueue, setLoopMode, setVolume, clearQueue, leaveVoiceChannel, removeFromQueue,
 } from './musicActions.js';
 import { getGuildMusicData } from './playerStore.js';
 
@@ -73,9 +73,15 @@ export function registerMusicControlRoutes(app, client) {
       }
       switch (action) {
         case 'play':
+        case 'queue':
           if (req.body?.voiceChannelId && String(req.body.voiceChannelId) !== voiceChannelId) return res.status(403).json({ error: 'You must be in the selected voice channel.' });
           await playQuery(client, interaction, String(req.body?.query || '').trim());
           break;
+        case 'playNow':
+          if (req.body?.voiceChannelId && String(req.body.voiceChannelId) !== voiceChannelId) return res.status(403).json({ error: 'You must be in the selected voice channel.' });
+          await playNowQuery(client, interaction, String(req.body?.query || '').trim());
+          break;
+        case 'remove': await removeFromQueue(client, interaction, Number(req.body?.index)); break;
         case 'pause': await pausePlayback(client, interaction); break;
         case 'resume': await resumePlayback(client, interaction); break;
         case 'skip': await skipTrack(client, interaction); break;
