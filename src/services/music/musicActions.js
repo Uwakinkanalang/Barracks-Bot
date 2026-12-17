@@ -396,6 +396,27 @@ export async function playQuery(client, interaction, query) {
     throw new TitanBotError('No results', ErrorTypes.USER_INPUT, 'No results found. (loadType: ' + loadType + ')');
 }
 
+export async function playNowQuery(client, interaction, query) {
+    const { player } = await ensurePlayer(client, interaction);
+    const result = await client.riffy.resolve({ query: String(query || '').trim(), requester: interaction.user });
+    const track = result?.tracks?.[0];
+    if (!track || !['search', 'track', 'SEARCH_RESULT', 'TRACK_LOADED'].includes(result.loadType)) {
+        throw new TitanBotError('No results', ErrorTypes.USER_INPUT, 'No playable track was found for that song.');
+    }
+    track.info.requester = interaction.user;
+    player.queue.clear();
+    player.queue.add(track);
+    if (player.current || player.playing || player.paused) {
+        if (player.loop === 'track') player.setLoop('none');
+        player.stop();
+    } else {
+        await startPlayback(player);
+    }
+    return {
+        embed: successEmbed('Now Playing', '**' + (track.info.title || 'Selected track') + '**\\n' + (track.info.author || '')),
+    };
+}
+
 export async function skipTrack(client, interaction) {
     const player = getPlayer(client, interaction.guild.id);
     if (!player?.current) {
