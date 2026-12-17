@@ -37,7 +37,7 @@ export function registerMusicControlRoutes(app, client) {
   app.get('/internal/music/channels', async (req, res) => {
     if (!authorized(req)) return res.sendStatus(401);
     const guildId = String(req.query.guildId || '');
-    if (!/^\\d{17,20}$/.test(guildId)) return res.status(400).json({ error: 'Invalid server ID.' });
+    if (!/^\d{17,20}$/.test(guildId)) return res.status(400).json({ error: 'Invalid server ID.' });
     try {
       const guild = client.guilds.cache.get(guildId) || await client.guilds.fetch(guildId);
       const channels = await guild.channels.fetch();
