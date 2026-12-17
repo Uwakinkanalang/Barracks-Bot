@@ -14,6 +14,12 @@ function playerState(client, guildId) {
   const player = getPlayer(client, guildId);
   const data = getGuildMusicData(guildId);
   if (!player) return { connected: false, current: null, queue: [], paused: false, volume: data.volume, loop: data.loop };
+  const rawQueue = player.queue;
+  const queuedTracks = Array.isArray(rawQueue) ? rawQueue :
+    Array.isArray(rawQueue?.tracks) ? rawQueue.tracks :
+    Array.isArray(rawQueue?.items) ? rawQueue.items :
+    typeof rawQueue?.toArray === 'function' ? rawQueue.toArray() :
+    typeof rawQueue?.[Symbol.iterator] === 'function' ? [...rawQueue] : [];
   const info = track => track ? ({
     title: track.info?.title || 'Unknown track',
     artist: track.info?.author || 'Unknown artist',
@@ -25,7 +31,7 @@ function playerState(client, guildId) {
     connected: Boolean(player.connected),
     voiceChannelId: player.voiceChannel || null,
     current: info(player.current),
-    queue: Array.from(player.queue || []).map(info),
+    queue: queuedTracks.map(info),
     paused: Boolean(player.paused),
     playing: Boolean(player.playing),
     position: Number(player.position || 0),
