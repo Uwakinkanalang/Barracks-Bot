@@ -34,6 +34,16 @@ function playerState(client, guildId) {
   };
 }
 export function registerMusicControlRoutes(app, client) {
+  app.get('/internal/music/channels', async (req, res) => {
+    if (!authorized(req)) return res.sendStatus(401);
+    const guildId = String(req.query.guildId || '');
+    if (!/^\\d{17,20}$/.test(guildId)) return res.status(400).json({ error: 'Invalid server ID.' });
+    try {
+      const guild = client.guilds.cache.get(guildId) || await client.guilds.fetch(guildId);
+      const channels = await guild.channels.fetch();
+      return res.json([...channels.values()].filter(channel => channel && channel.isVoiceBased?.()).map(channel => ({ id: channel.id, name: channel.name, type: channel.type })));
+    } catch { return res.status(404).json({ error: 'This bot is not available in that Discord server.' }); }
+  });
   app.get('/internal/music/state', (req, res) => {
     if (!authorized(req)) return res.sendStatus(401);
     const guildId = String(req.query.guildId || '');
