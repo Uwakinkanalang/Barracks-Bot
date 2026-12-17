@@ -3,7 +3,7 @@ import { randomInt } from 'node:crypto';
 import { getEconomyData, setEconomyData } from '../utils/economy.js';
 
 export const LOTTO_PRICE = 10000;
-export const LOTTO_STARTING_JACKPOT = 1000000;
+export const LOTTO_STARTING_JACKPOT = 500000;
 export const LOTTO_HOUSE_SHARE = 0.15;
 const LOTTO_SCHEDULE_VERSION = 3;
 export const LOTTO_DEFAULT_CONFIG = Object.freeze({ ticketPrice: LOTTO_PRICE, startingJackpot: LOTTO_STARTING_JACKPOT, houseShare: LOTTO_HOUSE_SHARE, drawHour: 20, drawMinute: 0, announcementChannelId: '1573015325174268015', managerRoleId: '1466364437622423694' });
@@ -28,13 +28,19 @@ const keyFor = guildId => `guild:${guildId}:barracksLotto`;
 const configKeyFor = guildId => `guild:${guildId}:barracksLottoConfig`;
 export async function getLottoConfig(client, guildId) {
   const stored = await client.db.get(configKeyFor(guildId), LOTTO_DEFAULT_CONFIG);
-  // Apply the requested ticket-price change to existing installations still using the old default.
-  if (Number(stored?.ticketPrice) === 20000) {
-    const migrated = normalizeLottoConfig({ ...stored, ticketPrice: LOTTO_PRICE });
-    await client.db.set(configKeyFor(guildId), migrated);
-    return migrated;
+  // Migrate existing installations that still have the previous default values.
+  const migratedValues = { ...(stored || {}) };
+  let changed = false;
+  if (Number(migratedValues.ticketPrice) === 20000) {
+    migratedValues.ticketPrice = LOTTO_PRICE;
+    changed = true;
   }
-  return normalizeLottoConfig(stored);
+  if (Number(migratedValues.startingJackpot) === 1000000) {
+    migratedValues.startingJackpot = LOTTO_STARTING_JACKPOT;
+    changed = true;
+  }
+  if (changed) await client.db.set(configKeyFor(guildId), normalizeLottoConfig(migratedValues));
+  return normalizeLottoConfig(changed ? migratedValues : stored);
 }
 export async function saveLottoConfig(client, guildId, config) { const normalized = normalizeLottoConfig(config); await client.db.set(configKeyFor(guildId), normalized); return normalized; }
 const locks = new Set();
