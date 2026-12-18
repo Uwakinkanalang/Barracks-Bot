@@ -1739,9 +1739,7 @@ $('giveawayReload').addEventListener('click',()=>{const list=$('giveawayItems');
 </section>
 </main>
 </div>
-<script>
-async function loadOverview(){try{const response=await fetch('/api/dashboard/overview',{credentials:'same-origin'});if(response.status===401){location.href='/dashboard';return}if(!response.ok)throw new Error('Could not load server overview');const data=await response.json();document.getElementById('guildName').textContent=data.guildName;document.getElementById('members').textContent=Number(data.memberCount).toLocaleString();document.getElementById('channels').textContent=Number(data.channelCount).toLocaleString();document.getElementById('roles').textContent=Number(data.roleCount).toLocaleString();document.getElementById('commands').textContent=Number(data.commandCount).toLocaleString();document.getElementById('updated').textContent='Updated '+new Date(data.updatedAt).toLocaleTimeString();if(data.guildIcon){const img=document.getElementById('guildIcon');img.src=data.guildIcon;img.hidden=false;document.getElementById('guildFallback').hidden=true}}catch(error){document.getElementById('updated').textContent='Status unavailable';console.error(error)}}loadOverview();setInterval(loadOverview,60000);
-</script>
+<!-- Removed duplicate legacy overview loader. The authenticated dashboard loader below handles overview requests with the bearer token. -->
 
 <style id="loginPageIsolationFix">body.auth-locked .shell{visibility:hidden!important;pointer-events:none!important}#loginScreen{z-index:99999!important}
 /* Final tournament editor layout overrides */
