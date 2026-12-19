@@ -117,4 +117,3 @@ export async function getHumanStarCount(reaction) {
   return users.filter(user => !user.bot).size;
 }
 
-export { STARBOARD_EMOJI };
