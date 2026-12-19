@@ -2,20 +2,45 @@ import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, PermissionFlagsBits,
   StringSelectMenuBuilder
 } from 'discord.js';
+import { pgConfig } from '../config/database/postgres.js';
 
 const TZ = 'Asia/Manila';
 const key = (guildId) => `guild:${guildId}:calendar:events`;
 const configKey = (guildId) => `guild:${guildId}:calendar:config`;
+const calendarEventsCache = new Map();
 
 export async function getCalendarConfig(client, guildId) {
   return client.db.get(configKey(guildId), { channelId: null, messageId: null });
 }
 export async function getCalendarEvents(client, guildId) {
-  const value = await client.db.get(key(guildId), []);
-  return Array.isArray(value) ? value : [];
+  if (calendarEventsCache.has(guildId)) return calendarEventsCache.get(guildId);
+  if (!client.db?.pool || !client.db.isAvailable?.()) return [];
+
+  try {
+    const result = await client.db.pool.query(
+      `SELECT value FROM ${pgConfig.tables.temp_data}
+       WHERE key = $1 AND (expires_at IS NULL OR expires_at > NOW())`,
+      [key(guildId)]
+    );
+    if (result.rows.length) {
+      const events = Array.isArray(result.rows[0].value) ? result.rows[0].value : [];
+      calendarEventsCache.set(guildId, events);
+      return events;
+    }
+
+    // Preserve compatibility with older key formats when the canonical key is absent.
+    const legacyValue = await client.db.get(key(guildId), []);
+    const events = Array.isArray(legacyValue) ? legacyValue : [];
+    calendarEventsCache.set(guildId, events);
+    return events;
+  } catch (error) {
+    client.logger?.warn?.('Calendar events cache refresh failed', { guildId, error: error.message });
+    return [];
+  }
 }
 export async function saveCalendarEvents(client, guildId, events) {
-  await client.db.set(key(guildId), events);
+  const saved = await client.db.set(key(guildId), events);
+  if (saved !== false) calendarEventsCache.set(guildId, events);
 }
 function partsInManila(value) {
   const parts = new Intl.DateTimeFormat('en', {
