@@ -204,7 +204,7 @@ export default {
         (String(entry.leaderId || '') === interaction.user.id
           ? Boolean(entry.viceLeaderId)
           : (String(entry.viceLeaderId || '') === interaction.user.id ||
-            (Array.isArray(entry.memberIds) && entry.memberIds.map(String).includes(interaction.user.id))));
+            (Array.isArray(entry.memberIds) && entry.memberIds.map(String).includes(interaction.user.id)))));
       if (!memberships.length) {
         const leaderWithoutVice = clans.some(entry => entry.status === 'approved' && String(entry.leaderId || '') === interaction.user.id && !entry.viceLeaderId);
         return interaction.reply({ content: leaderWithoutVice ? 'Your clan has no Vice Clan Leader. Assign a Vice Leader or contact staff before leaving; your clan will remain registered.' : 'You are not a member of an approved clan.', flags: MessageFlags.Ephemeral });
