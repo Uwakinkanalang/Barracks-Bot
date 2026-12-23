@@ -73,14 +73,22 @@ export function resolveSslConfig() {
     return false;
 }
 
+function readNonNegativeIntEnv(name, fallback) {
+    const raw = process.env[name];
+    if (raw === undefined || raw === null || raw.trim() === '') return fallback;
+    const parsed = Number.parseInt(raw, 10);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+}
+
 export function resolvePostgresPoolConfig() {
     const ssl = resolveSslConfig();
     const url = (process.env.POSTGRES_URL || process.env.DATABASE_URL || '').trim();
     const sharedOptions = {
-        max: parseInt(process.env.POSTGRES_MAX_CONNECTIONS) || 20,
-        min: parseInt(process.env.POSTGRES_MIN_CONNECTIONS) || 2,
-        idleTimeoutMillis: parseInt(process.env.POSTGRES_IDLE_TIMEOUT) || 30000,
-        connectionTimeoutMillis: parseInt(process.env.POSTGRES_CONNECTION_TIMEOUT) || 10000,
+        // Keep the pool small on Neon; allow it to release every idle client.
+        max: Math.max(1, readNonNegativeIntEnv('POSTGRES_MAX_CONNECTIONS', 5)),
+        min: readNonNegativeIntEnv('POSTGRES_MIN_CONNECTIONS', 0),
+        idleTimeoutMillis: readNonNegativeIntEnv('POSTGRES_IDLE_TIMEOUT', 30000),
+        connectionTimeoutMillis: readNonNegativeIntEnv('POSTGRES_CONNECTION_TIMEOUT', 10000),
         application_name: 'titanbot',
         statement_timeout: process.env.NODE_ENV === 'production' ? 30000 : 0,
         keepalives: 1,
@@ -114,10 +122,10 @@ export const pgConfig = {
         password: (process.env.POSTGRES_PASSWORD || '').toString(),
         ssl: resolveSslConfig(),
 
-        max: parseInt(process.env.POSTGRES_MAX_CONNECTIONS) || 20,
-        min: parseInt(process.env.POSTGRES_MIN_CONNECTIONS) || 2,
-        idleTimeoutMillis: parseInt(process.env.POSTGRES_IDLE_TIMEOUT) || 30000,
-        connectionTimeoutMillis: parseInt(process.env.POSTGRES_CONNECTION_TIMEOUT) || 10000,
+        max: Math.max(1, readNonNegativeIntEnv('POSTGRES_MAX_CONNECTIONS', 5)),
+        min: readNonNegativeIntEnv('POSTGRES_MIN_CONNECTIONS', 0),
+        idleTimeoutMillis: readNonNegativeIntEnv('POSTGRES_IDLE_TIMEOUT', 30000),
+        connectionTimeoutMillis: readNonNegativeIntEnv('POSTGRES_CONNECTION_TIMEOUT', 10000),
 
         application_name: 'titanbot',
         statement_timeout: process.env.NODE_ENV === 'production' ? 30000 : 0,
