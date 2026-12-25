@@ -812,9 +812,10 @@ export function registerDashboardRoutes(app, bot) {
       const logKey = 'global:economy:dashboard_transactions';
       const existing = await bot.db.get(logKey, []);
       const entries = Array.isArray(existing) ? existing : [];
-      entries.unshift({ userId: String(userId), account, action, amount: value, before, after, at: Date.now() });
+      const stored = Number(data[account]) || 0; // what is in the account now, with everything that happened meanwhile
+      entries.unshift({ userId: String(userId), account, action, amount: value, before, after: stored, at: Date.now() });
       await bot.db.set(logKey, entries.slice(0, 200));
-      return res.json({ ok: true, userId: String(userId), account, before, after });
+      return res.json({ ok: true, userId: String(userId), account, before, after: stored });
     } catch (error) {
       return res.status(500).json({ error: error?.message || 'Could not adjust the member balance.' });
     }

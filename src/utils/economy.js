@@ -8,6 +8,14 @@ import { validateDiscordId, validateNumber } from './validation.js';
 import { DEFAULT_ECONOMY_DATA } from './constants.js';
 import { createError, ErrorTypes, wrapServiceBoundary } from './errorHandler.js';
 import { getUserLevelKey } from './database/keys.js';
+import { AccountConflict, mergeAccount } from './economyMerge.js';
+
+/** Every loaded account as it was at that moment, so that saving it can tell what a command changed. */
+const loadedAccounts = new WeakMap();
+const remember = (account, isNew = false) => {
+    loadedAccounts.set(account, { before: structuredClone(account), isNew });
+    return account;
+};
 
 const ECONOMY_CONFIG = BotConfig.economy || {};
 const BASE_BANK_CAPACITY = ECONOMY_CONFIG.baseBankCapacity || 10000;
@@ -139,7 +147,8 @@ export async function getEconomyData(client, guildId, userId) {
                     }
 
                     data = normalizeEconomyData(merged, DEFAULT_ECONOMY_DATA);
-                    await client.db.set(key, data);
+                    // Never over an account that is there after all, for example because reading it just failed.
+                    data = await client.db.update(key, (current) => current ?? data);
                     logger.info(`[ECONOMY_GLOBAL] Migrated ${legacyKeys.length} guild account(s) for user ${userId} into the shared account.`);
                 }
             }
@@ -150,7 +159,7 @@ export async function getEconomyData(client, guildId, userId) {
             wallet: ECONOMY_CONFIG.startingBalance ?? DEFAULT_ECONOMY_DATA.wallet,
         };
 
-        const normalized = normalizeEconomyData(data || {}, defaults);
+        const normalized = remember(normalizeEconomyData(data || {}, defaults), !data);
 
         // Leveling data is stored separately from economy data. Use the
         // leveling system's authoritative level so rank-based bank limits
@@ -162,23 +171,70 @@ export async function getEconomyData(client, guildId, userId) {
         return normalized;
     } catch (error) {
         logger.error(`Error getting economy data for user ${userId}`, error);
-        return normalizeEconomyData({}, DEFAULT_ECONOMY_DATA);
+        return remember(normalizeEconomyData({}, DEFAULT_ECONOMY_DATA), true);
     }
 }
 
-export async function setEconomyData(client, guildId, userId, data) {
-    try {
-        if (!client.db || typeof client.db.set !== 'function') {
-            throw new Error('Database not available');
-        }
+/**
+ * Save what changed in an account since getEconomyData loaded it. Changes that others made in between are kept.
+ * Afterwards `data` holds the account as it is stored, so it shows the real balance.
+ */
+async function saveChanges(client, guildId, userId, data, options) {
+    if (!client.db || typeof client.db.update !== 'function') {
+        throw new Error('Database not available');
+    }
 
-        const key = getEconomyKey(guildId, userId);
-        const normalized = normalizeEconomyData(data, DEFAULT_ECONOMY_DATA);
-        await client.db.set(key, normalized);
+    const loaded = loadedAccounts.get(data);
+    const saved = await client.db.update(getEconomyKey(guildId, userId), (stored) => {
+        if (!loaded) return normalizeEconomyData(data, DEFAULT_ECONOMY_DATA); // not from getEconomyData: store it as it is
+        // Without a stored account, a new member starts from the starting balance and a wiped one from nothing.
+        const now = stored ? normalizeEconomyData(stored, DEFAULT_ECONOMY_DATA) : loaded.isNew ? loaded.before : normalizeEconomyData({}, DEFAULT_ECONOMY_DATA);
+        return normalizeEconomyData(mergeAccount(loaded.before, data, now, options), DEFAULT_ECONOMY_DATA);
+    });
+
+    for (const key of Object.keys(data)) delete data[key];
+    Object.assign(data, structuredClone(saved));
+    remember(data);
+}
+
+/**
+ * Save an account.
+ *
+ * @param {object} data  The account that getEconomyData returned, with the changes made to it.
+ * @param {object} [options]
+ * @param {boolean} [options.takeWhatIsLeft]  For fines: take the wallet to zero when there is not enough left.
+ * @returns {Promise<boolean>} False when nothing was saved. Check it, or use saveEconomyData, before giving anything away.
+ */
+export async function setEconomyData(client, guildId, userId, data, options) {
+    try {
+        await saveChanges(client, guildId, userId, data, options);
         return true;
     } catch (error) {
-        logger.error(`Error saving economy data for user ${userId}`, error);
+        if (error instanceof AccountConflict) logger.warn(`[ECONOMY] Did not save the account of ${userId} (${error.message})`);
+        else logger.error(`Error saving economy data for user ${userId}`, error);
         return false;
+    }
+}
+
+const NOT_SAVED = {
+    short: 'Your balance changed at the same moment and there is not enough left. Nothing was charged.',
+    changed: 'Your account was changed by something else at the same moment, so nothing was saved. Please check your balance and try again.',
+    failed: 'Your account could not be saved, so nothing was changed. Please try again in a moment.',
+};
+
+/** Save an account, or stop the command and tell the member why it could not be saved. Takes the same as setEconomyData. */
+export async function saveEconomyData(client, guildId, userId, data, options) {
+    try {
+        await saveChanges(client, guildId, userId, data, options);
+    } catch (error) {
+        const reason = error instanceof AccountConflict ? error.reason : 'failed';
+        if (reason === 'failed') logger.error(`Error saving economy data for user ${userId}`, error);
+        throw createError(
+            `Economy account not saved: ${error.message}`,
+            reason === 'failed' ? ErrorTypes.DATABASE : ErrorTypes.VALIDATION,
+            NOT_SAVED[reason],
+            { userId, guildId },
+        );
     }
 }
 
@@ -205,7 +261,8 @@ export async function updateBalance(client, guildId, userId, options = {}) {
         }
     }
     
-    await setEconomyData(client, guildId, userId, data);
+    // The balances above already stop at zero, so this may too.
+    await saveEconomyData(client, guildId, userId, data, { takeWhatIsLeft: true });
     return data;
 }
 
@@ -372,7 +429,7 @@ export const addMoney = wrapServiceBoundary(async function addMoney(client, guil
         userData.wallet = (userData.wallet || 0) + validAmount;
     }
 
-    await setEconomyData(client, guildId, userId, userData);
+    await saveEconomyData(client, guildId, userId, userData);
 
     return {
         newBalance: type === 'bank' ? userData.bank : userData.wallet,
@@ -428,7 +485,7 @@ export const removeMoney = wrapServiceBoundary(async function removeMoney(client
         userData.wallet = (userData.wallet || 0) - validAmount;
     }
 
-    await setEconomyData(client, guildId, userId, userData);
+    await saveEconomyData(client, guildId, userId, userData);
 
     return {
         newBalance: type === 'bank' ? userData.bank : userData.wallet,

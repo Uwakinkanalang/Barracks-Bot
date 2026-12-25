@@ -108,6 +108,7 @@ export async function handleNicknameChangeModal(interaction, client) {
         await interaction.reply({ content: `❌ You need **₱${NICKNAME_CHANGE_PRICE.toLocaleString()} bCash**, but your wallet only has **₱${balance.toLocaleString()}**.`, flags: [MessageFlags.Ephemeral] });
         return;
     }
+    const oldNickname = member.nickname;
     try {
         await member.setNickname(newNickname, 'Purchased nickname change with bCash');
     } catch (error) {
@@ -117,7 +118,8 @@ export async function handleNicknameChangeModal(interaction, client) {
     userData.wallet -= NICKNAME_CHANGE_PRICE;
     const saved = await setEconomyData(client, guild.id, interaction.user.id, userData);
     if (!saved) {
-        await interaction.reply({ content: 'Your nickname was changed, but the payment could not be saved. Please contact a server administrator.', flags: [MessageFlags.Ephemeral] });
+        await member.setNickname(oldNickname, 'Nickname change could not be paid').catch(() => {});
+        await interaction.reply({ content: '❌ The payment could not be saved, so your nickname was not changed. No bCash was deducted.', flags: [MessageFlags.Ephemeral] });
         return;
     }
     await interaction.reply({

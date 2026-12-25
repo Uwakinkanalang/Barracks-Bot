@@ -1,6 +1,6 @@
 import { SlashCommandBuilder } from 'discord.js';
 import { successEmbed, warningEmbed, buildUserErrorEmbed } from '../../utils/embeds.js';
-import { getEconomyData, setEconomyData } from '../../utils/economy.js';
+import { getEconomyData, saveEconomyData } from '../../utils/economy.js';
 import { withErrorHandling, createError, ErrorTypes } from '../../utils/errorHandler.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { BotConfig } from '../../config/bot.js';
@@ -121,7 +121,7 @@ export default {
 
             if (hasSafe > 0) {
                 robberData.lastRob = now;
-                await setEconomyData(client, guildId, robberId, robberData);
+                await saveEconomyData(client, guildId, robberId, robberData);
                 await saveRobberyRecord(client, interaction, victimUser, 'blocked');
 
                 return await InteractionHelper.safeEditReply(interaction, {
@@ -167,8 +167,19 @@ export default {
 
             robberData.lastRob = now;
 
-            await setEconomyData(client, guildId, robberId, robberData);
-            await setEconomyData(client, guildId, victimUser.id, victimData);
+            // The victim first: the robber may only get what was really taken.
+            if (amountStolen > 0) {
+                await saveEconomyData(client, guildId, victimUser.id, victimData);
+            }
+            try {
+                await saveEconomyData(client, guildId, robberId, robberData, { takeWhatIsLeft: !isSuccessful });
+            } catch (error) {
+                if (amountStolen > 0) {
+                    victimData.wallet += amountStolen;
+                    await saveEconomyData(client, guildId, victimUser.id, victimData);
+                }
+                throw error;
+            }
             const robberyOutcome = isSuccessful ? 'success' : 'failed';
             await saveRobberyRecord(client, interaction, victimUser, robberyOutcome, amountStolen, fineAmount);
 

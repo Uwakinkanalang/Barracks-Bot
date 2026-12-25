@@ -1,6 +1,6 @@
 import { SlashCommandBuilder } from 'discord.js';
 import { createEmbed, errorEmbed, successEmbed, infoEmbed, warningEmbed } from '../../utils/embeds.js';
-import { getEconomyData, setEconomyData } from '../../utils/economy.js';
+import { getEconomyData, saveEconomyData } from '../../utils/economy.js';
 import { withErrorHandling, createError, ErrorTypes } from '../../utils/errorHandler.js';
 import { logger } from '../../utils/logger.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
@@ -148,7 +148,7 @@ export default {
             userData.wallet = (userData.wallet || 0) + earned;
             userData.lastWork = now;
 
-            await setEconomyData(client, guildId, userId, userData);
+            await saveEconomyData(client, guildId, userId, userData);
 
             logger.info(`[ECONOMY_TRANSACTION] Work completed`, {
                 userId,

@@ -23,6 +23,7 @@ import { getNicknamePrefix, handleNicknameChangeButton, handleNicknameChangeModa
 import { getAFKKey } from '../utils/database.js';
 import { getItems as getBShopItems, getColorItems as getBShopColorItems, getBoosterColorItems as getBShopBoosterColorItems, buildColorShopPage, buildBoosterColorShopPage } from '../commands/Economy/roleshop.js';
 import { getEconomyData, getMaxBankCapacity, setEconomyData, removeMoney, addMoney } from '../utils/economy.js';
+import { oneAtATime } from '../utils/oneAtATime.js';
 import { getClanShopItems, buildClanShopPage } from '../commands/Economy/clanshop.js';
 import { getCalendarEvents, buildCalendarPayload, parseCalendarMonth, formatCalendarEvent } from '../services/calendarService.js';
 
@@ -114,7 +115,7 @@ export default {
     interaction.traceContext = interactionTraceContext;
     interaction.traceId = interactionTraceContext.traceId;
 
-    return runWithTraceContext(interactionTraceContext, async () => {
+    return runWithTraceContext(interactionTraceContext, () => oneAtATime(interaction, async () => {
       try {
         InteractionHelper.patchInteractionResponses(interaction);
         ResponseCoordinator.attach(interaction);
@@ -2295,6 +2296,6 @@ export default {
           });
         }
       }
-    });
+    }));
   }
 };

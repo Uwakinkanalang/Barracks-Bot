@@ -1,6 +1,6 @@
 import { SlashCommandBuilder } from 'discord.js';
 import { createEmbed } from '../../utils/embeds.js';
-import { getEconomyData, setEconomyData } from '../../utils/economy.js';
+import { getEconomyData, saveEconomyData } from '../../utils/economy.js';
 import { withErrorHandling, createError, ErrorTypes } from '../../utils/errorHandler.js';
 import { logger } from '../../utils/logger.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
@@ -154,7 +154,7 @@ export default {
 
             userData.wallet = Math.max(0, (userData.wallet || 0) + outcome.delta);
 
-            await setEconomyData(client, guildId, userId, userData);
+            await saveEconomyData(client, guildId, userId, userData, { takeWhatIsLeft: true });
 
             logger.info(`[ECONOMY_TRANSACTION] Slut activity resolved`, {
                 userId,

@@ -1533,10 +1533,16 @@ class TitanBot extends Client {
           await client.query(
             `INSERT INTO temp_data (key, value, expires_at)
              VALUES ($1, $2::jsonb, NULL)
-             ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, expires_at = NULL`,
+             ON CONFLICT (key) DO NOTHING`,
             [`global:economy:${userId}`, accountJson]
           );
         }
+        // The wallets as they are now. The ones loaded above may have changed before this transaction began.
+        const wallets = await client.query(
+          `SELECT key, value->>'wallet' AS wallet FROM temp_data WHERE key = ANY($1::varchar[]) ORDER BY key FOR UPDATE`,
+          [[`global:economy:${buyerId}`, `global:economy:${sellerId}`]]
+        );
+        const walletOf = new Map(wallets.rows.map((row) => [row.key, Number(row.wallet) || 0]));
         const accounts = await client.query(
           `SELECT user_id, data, balance
            FROM economy
@@ -1553,8 +1559,8 @@ class TitanBot extends Client {
           return res.status(404).json({ error: 'Buyer or seller has no Barracks economy account yet' });
         }
 
-        const buyerWallet = Number(buyer.data?.wallet ?? buyer.balance);
-        const sellerWallet = Number(seller.data?.wallet ?? seller.balance);
+        const buyerWallet = walletOf.get(`global:economy:${buyerId}`);
+        const sellerWallet = walletOf.get(`global:economy:${sellerId}`);
         if (buyerWallet < amount) {
           await client.query('ROLLBACK');
           return res.status(409).json({ error: 'Insufficient wallet funds', wallet: buyerWallet });

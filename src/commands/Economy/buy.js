@@ -1,7 +1,7 @@
 import { SlashCommandBuilder, MessageFlags } from 'discord.js';
 import { createEmbed, errorEmbed, successEmbed, infoEmbed, warningEmbed } from '../../utils/embeds.js';
 import { shopItems } from '../../config/shop/items.js';
-import { getEconomyData, setEconomyData } from '../../utils/economy.js';
+import { getEconomyData, saveEconomyData } from '../../utils/economy.js';
 import { getGuildConfig } from '../../services/config/guildConfig.js';
 import { withErrorHandling, createError, ErrorTypes } from '../../utils/errorHandler.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
@@ -124,12 +124,10 @@ export default {
                     );
                     successDescription += `\n\n**👑 The role ${role.toString()} has been granted to you!**`;
                 } catch (roleError) {
-                    userData.wallet += totalCost;
-                    await setEconomyData(client, guildId, userId, userData);
                     throw createError(
                         "Role assignment failed",
                         ErrorTypes.DISCORD_API,
-                        "Successfully deducted money, but failed to grant the role. Your cash has been refunded.",
+                        "The role could not be granted, so nothing was charged.",
                         { roleId: PREMIUM_ROLE_ID, originalError: roleError.message }
                     );
                 }
@@ -144,7 +142,14 @@ export default {
                 }
             }
 
-            await setEconomyData(client, guildId, userId, userData);
+            try {
+                await saveEconomyData(client, guildId, userId, userData);
+            } catch (saveError) {
+                if (item.type === "role" && itemId === "premium_role") {
+                    await interaction.member.roles.remove(PREMIUM_ROLE_ID, "Purchase could not be saved").catch(() => {});
+                }
+                throw saveError;
+            }
 
             const embed = successEmbed(
                 "💰 Purchase Successful",

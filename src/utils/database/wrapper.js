@@ -76,6 +76,11 @@ class DatabaseWrapper {
         return this.db.get(key, defaultValue);
     }
 
+    /** Change a stored value in one step, so that nothing can happen in between. See update in postgresDatabase.js. */
+    async update(key, change) {
+        return this.db.update(key, change);
+    }
+
     async delete(key) {
         if (this.useFallback) {
             logger.debug(`[DEGRADED] Deleting from memory: ${key}`);

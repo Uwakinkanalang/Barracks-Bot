@@ -2,7 +2,7 @@ import { SlashCommandBuilder, EmbedBuilder } from 'discord.js';
 import { recordCommandGame } from '../../services/commandGameHistoryService.js';
 import { randomInt } from 'node:crypto';
 import { getGuildConfig } from '../../services/config/guildConfig.js';
-import { getEconomyData, setEconomyData } from '../../utils/economy.js';
+import { getEconomyData, saveEconomyData } from '../../utils/economy.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { createError, ErrorTypes, withErrorHandling } from '../../utils/errorHandler.js';
 
@@ -198,7 +198,7 @@ export default {
             }
 
             latestAccount.wallet = latestWallet - bet + payout;
-            await setEconomyData(client, interaction.guildId, interaction.user.id, latestAccount);
+            await saveEconomyData(client, interaction.guildId, interaction.user.id, latestAccount);
             await recordCommandGame(client, interaction, 'bslot', bet, payout, { detail: spin.label, reels: spin.reels, multiplier: spin.multiplier });
 
             const outcome = spin.win

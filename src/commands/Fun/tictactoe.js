@@ -157,12 +157,20 @@ export default {
           if (button.user.id !== game.playerO) {
             return button.reply({ content: 'Only the challenged Soldier can join this game.', ephemeral: true });
           }
+          if (game.joining) return button.deferUpdate(); // a double click may not take the bet again
+          game.joining = true;
           if (game.bet > 0) {
             const opponentData = await getEconomyData(game.client, game.guildId, game.playerO);
             if ((Number(opponentData.wallet) || 0) < game.bet) {
+              game.joining = false;
               return button.reply({ content: `You need **₱${game.bet.toLocaleString()}** in your wallet to accept this match.`, ephemeral: true });
             }
-            await removeMoney(game.client, game.guildId, game.playerO, game.bet, 'wallet');
+            try {
+              await removeMoney(game.client, game.guildId, game.playerO, game.bet, 'wallet');
+            } catch (error) {
+              game.joining = false;
+              throw error;
+            }
           }
           game.accepted = true;
           return updateBoard(button, `**❌ <@${game.playerX}>'s turn**`);

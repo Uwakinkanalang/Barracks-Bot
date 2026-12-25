@@ -1,7 +1,7 @@
 // economyService.js
 
 import { logger } from '../utils/logger.js';
-import { getEconomyData, setEconomyData, getMaxBankCapacity } from '../utils/economy.js';
+import { getEconomyData, saveEconomyData, getMaxBankCapacity } from '../utils/economy.js';
 import { createError, ErrorTypes } from '../utils/errorHandler.js';
 import { wrapServiceClassMethods } from '../utils/serviceErrorBoundary.js';
 
@@ -68,7 +68,7 @@ class EconomyService {
     userData.lastDaily = now;
 
     try {
-      await setEconomyData(client, guildId, userId, userData);
+      await saveEconomyData(client, guildId, userId, userData);
       
       logger.info(`[ECONOMY_TRANSACTION] Daily claimed`, {
         userId,
@@ -159,7 +159,6 @@ class EconomyService {
       );
     }
 
-    const walletBefore = senderData.wallet;
     const senderNext = (senderData.wallet || 0) - amount;
     const receiverNext = (receiverData.wallet || 0) + amount;
 
@@ -171,18 +170,18 @@ class EconomyService {
 
     try {
       
-      await setEconomyData(client, guildId, senderId, senderData);
+      await saveEconomyData(client, guildId, senderId, senderData);
       
       try {
         
-        await setEconomyData(client, guildId, receiverId, receiverData);
+        await saveEconomyData(client, guildId, receiverId, receiverData);
       } catch (receiverError) {
         
         logger.error(`[ECONOMY_CRITICAL] Failed to credit receiver ${receiverId}. Attempting rollback for sender ${senderId}...`, receiverError);
         
-        senderData.wallet = walletBefore;
+        senderData.wallet += amount; // not back to the old balance, which may have changed since
         try {
-          await setEconomyData(client, guildId, senderId, senderData);
+          await saveEconomyData(client, guildId, senderId, senderData);
           logger.info(`[ECONOMY_ROLLBACK] Successfully rolled back sender ${senderId} after receiver credit failure.`);
         } catch (rollbackError) {
           logger.error(`[ECONOMY_FATAL] ROLLBACK FAILED for sender ${senderId}! Data is now inconsistent.`, rollbackError);
@@ -244,7 +243,7 @@ class EconomyService {
     this.assertSafeBalance(nextWallet, { operation: 'addMoney', userId, source, amount });
     userData.wallet = nextWallet;
 
-    await setEconomyData(client, guildId, userId, userData);
+    await saveEconomyData(client, guildId, userId, userData);
 
     logger.info(`[ECONOMY_TRANSACTION] Money added`, {
       userId,
@@ -286,7 +285,7 @@ class EconomyService {
 
     userData.wallet = balanceBefore - amount;
 
-    await setEconomyData(client, guildId, userId, userData);
+    await saveEconomyData(client, guildId, userId, userData);
 
     logger.info(`[ECONOMY_TRANSACTION] Money removed`, {
       userId,
@@ -336,7 +335,7 @@ class EconomyService {
     userData.wallet = nextWallet;
     userData.bank = nextBank;
 
-    await setEconomyData(client, guildId, userId, userData);
+    await saveEconomyData(client, guildId, userId, userData);
 
     logger.info(`[ECONOMY_TRANSACTION] Money deposited to bank`, {
       userId,
@@ -374,7 +373,7 @@ class EconomyService {
     userData.wallet = nextWallet;
     userData.bank = nextBank;
 
-    await setEconomyData(client, guildId, userId, userData);
+    await saveEconomyData(client, guildId, userId, userData);
 
     logger.info(`[ECONOMY_TRANSACTION] Money withdrawn from bank`, {
       userId,

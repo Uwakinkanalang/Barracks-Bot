@@ -1,6 +1,6 @@
 import { SlashCommandBuilder } from 'discord.js';
 import { createEmbed, successEmbed, infoEmbed, warningEmbed } from '../../utils/embeds.js';
-import { getEconomyData, setEconomyData } from '../../utils/economy.js';
+import { getEconomyData, saveEconomyData } from '../../utils/economy.js';
 import { withErrorHandling, createError, ErrorTypes } from '../../utils/errorHandler.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 
@@ -90,7 +90,7 @@ export default {
             if (isSuccess) {
                 userData.wallet = (userData.wallet || 0) + amountEarned;
                 
-                await setEconomyData(client, guildId, userId, userData);
+                await saveEconomyData(client, guildId, userId, userData);
                 
                 const embed = successEmbed(
                     "🕵️ Crime Successful!",
@@ -105,7 +105,7 @@ export default {
                 userData.wallet = Math.max(0, (userData.wallet || 0) - fine);
                 userData.jailedUntil = now + JAIL_TIME;
                 
-                await setEconomyData(client, guildId, userId, userData);
+                await saveEconomyData(client, guildId, userId, userData, { takeWhatIsLeft: true });
                 
                 const embed = warningEmbed(
                     "🚔 Crime Failed!",

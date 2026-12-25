@@ -248,10 +248,10 @@ export default {
       const storageKey = `guild:${interaction.guildId}:clans`;
       const clans = await interaction.client.db.get(storageKey, []);
       const clanList = Array.isArray(clans) ? clans : [];
-      const clan = clanList.find(entry =>
+      const manages = entry =>
         entry.status === 'approved' &&
-        (String(entry.leaderId) === interaction.user.id || String(entry.viceLeaderId || '') === interaction.user.id)
-      );
+        (String(entry.leaderId) === interaction.user.id || String(entry.viceLeaderId || '') === interaction.user.id);
+      const clan = clanList.find(manages);
 
       if (!clan) {
         return interaction.reply({ content: 'Only a **Clan Leader** or **Vice Clan Leader** can access and manage the Clan Bank.', flags: MessageFlags.Ephemeral });
@@ -302,20 +302,55 @@ export default {
         if (amount > (Number(userData.wallet) || 0)) {
           return interaction.reply({ content: 'You do not have enough Bcash in your wallet.', flags: MessageFlags.Ephemeral });
         }
-        userData.wallet -= amount;
-        clan.bankBalance += amount;
       } else {
         if (amount > clan.bankBalance) {
           return interaction.reply({ content: 'The Clan Bank does not have enough funds for that withdrawal.', flags: MessageFlags.Ephemeral });
         }
-        userData.wallet = (Number(userData.wallet) || 0) + amount;
-        clan.bankBalance -= amount;
       }
 
-      await setEconomyData(interaction.client, interaction.guildId, interaction.user.id, userData);
-      clan.bankTransactions.push({ type: subcommand, amount, userId: interaction.user.id, createdAt: Date.now() });
-      clan.bankTransactions = clan.bankTransactions.slice(-100);
-      await interaction.client.db.set(storageKey, clanList);
+      // The wallet and the clan bank are stored apart. So the money is always taken first, and only given once it was
+      // really taken. The clan bank is read again in the same step that changes it, because someone else may have used it.
+      const changeWallet = async (change) => {
+        userData.wallet = (Number(userData.wallet) || 0) + change;
+        return setEconomyData(interaction.client, interaction.guildId, interaction.user.id, userData);
+      };
+      const changeClanBank = async (change, isTransaction = true) => {
+        let changed = false;
+        try {
+          await interaction.client.db.update(storageKey, (list) => {
+            const current = (Array.isArray(list) ? list : []).find(manages);
+            const balance = Math.max(0, Number(current?.bankBalance) || 0) + change;
+            if (!current || balance < 0) return undefined;
+            current.bankBalance = balance;
+            if (isTransaction) {
+              const earlier = Array.isArray(current.bankTransactions) ? current.bankTransactions : [];
+              current.bankTransactions = [...earlier, { type: subcommand, amount, userId: interaction.user.id, createdAt: Date.now() }].slice(-100);
+            }
+            clan.bankBalance = balance;
+            changed = true;
+            return list;
+          });
+        } catch (error) {
+          logger.error(`Could not change the clan bank of ${clan.name}: ${error.message}`);
+          return false;
+        }
+        return changed;
+      };
+      const [take, give, putBack] = subcommand === 'deposit'
+        ? [() => changeWallet(-amount), () => changeClanBank(amount), () => changeWallet(amount)]
+        : [() => changeClanBank(-amount), () => changeWallet(amount), () => changeClanBank(amount, false)];
+      if (!await take()) {
+        return interaction.reply({ content: 'The balance changed at the same moment, so nothing was moved. Please try again.', flags: MessageFlags.Ephemeral });
+      }
+      if (!await give()) {
+        const returned = await putBack();
+        return interaction.reply({
+          content: returned
+            ? 'The money could not be moved, so everything was put back. Please try again.'
+            : 'The money could not be moved or put back. Please contact staff.',
+          flags: MessageFlags.Ephemeral,
+        });
+      }
 
       return interaction.reply({
         content: `✅ ${subcommand === 'deposit' ? 'Deposited' : 'Withdrew'} **₱${amount.toLocaleString()}** ${subcommand === 'deposit' ? 'into' : 'from'} **${clan.name} [${clan.tag}] Clan Bank**.\n🏦 Clan Bank balance: **₱${clan.bankBalance.toLocaleString()}**\n💵 Your wallet: **₱${(Number(userData.wallet) || 0).toLocaleString()}**`,

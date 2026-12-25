@@ -1,7 +1,7 @@
 import { SlashCommandBuilder } from 'discord.js';
 import { recordCommandGame } from '../../services/commandGameHistoryService.js';
 import { successEmbed, warningEmbed } from '../../utils/embeds.js';
-import { getEconomyData, setEconomyData } from '../../utils/economy.js';
+import { getEconomyData, saveEconomyData } from '../../utils/economy.js';
 import { withErrorHandling, createError, ErrorTypes } from '../../utils/errorHandler.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 
@@ -99,7 +99,7 @@ export default {
 
         // Correct guesses receive 2x the stake, including the returned original bet.
         userData.wallet = wallet - betAmount + (won ? betAmount * 2 : 0);
-        await setEconomyData(client, guildId, userId, userData);
+        await saveEconomyData(client, guildId, userId, userData);
         await recordCommandGame(client, interaction, 'bcoinflip', betAmount, won ? betAmount * 2 : 0, { detail: `Landed ${result}; guessed ${guess}`, result, guess });
 
         const embed = won

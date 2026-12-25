@@ -201,6 +201,7 @@ export default {
         }
 
         await button.deferUpdate();
+        if (game.accepted || game.accepting) return; // a double click may not take the bets again
         if (action === 'decline') {
           game.finished = true;
           collector.stop('declined');
@@ -211,7 +212,7 @@ export default {
           return;
         }
 
-        if (game.accepted) return;
+        game.accepting = true;
         if (game.bet > 0) {
           const [a, b] = await Promise.all([
             getEconomyData(interaction.client, interaction.guildId, game.challengerId),
@@ -223,11 +224,17 @@ export default {
             await message.edit({ embeds: [new EmbedBuilder().setColor(0xE74C3C).setTitle('✊ ROCK PAPER SCISSORS').setDescription('Challenge cancelled: both players must have enough cash to cover the bet.').setAuthor({ name: `${game.challengerName}  VS  ${game.opponentName}`, iconURL: game.challengerAvatar }).setFooter({ text: 'Barracks • Two-Player Challenge', iconURL: game.opponentAvatar })], components: [] });
             return;
           }
-          await removeMoney(interaction.client, interaction.guildId, game.challengerId, game.bet, 'wallet');
+          try {
+            await removeMoney(interaction.client, interaction.guildId, game.challengerId, game.bet, 'wallet');
+          } catch (error) {
+            game.accepting = false;
+            throw error;
+          }
           try {
             await removeMoney(interaction.client, interaction.guildId, game.opponentId, game.bet, 'wallet');
             game.escrowed = true;
           } catch (error) {
+            game.accepting = false;
             await addMoney(interaction.client, interaction.guildId, game.challengerId, game.bet, 'wallet');
             throw error;
           }

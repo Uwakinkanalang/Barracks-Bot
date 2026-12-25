@@ -82,7 +82,9 @@ export default {
       }
 
       account.wallet = wallet - bet;
-      await setEconomyData(client, interaction.guildId, interaction.user.id, account);
+      if (!await setEconomyData(client, interaction.guildId, interaction.user.id, account)) {
+        return interaction.reply({ content: '❌ Your entry could not be paid, so the game did not start. No bCash was deducted.' });
+      }
       charged = true;
 
       const animals = shuffle(ANIMALS).slice(0, 8);
@@ -138,10 +140,11 @@ export default {
           const latest = await getEconomyData(client, interaction.guildId, interaction.user.id);
           const prize = bet * 2;
           latest.wallet = Math.max(0, Number(latest.wallet) || 0) + prize;
-          await setEconomyData(client, interaction.guildId, interaction.user.id, latest);
+          const paid = await setEconomyData(client, interaction.guildId, interaction.user.id, latest);
           await component.update({
-            content: renderBoard(cards, cards.map((_, i) => i), matched, tries, bet,
-              `🏆 **Mission complete!** You found all 8 pairs in **${tries} tries** and won **₱${prize.toLocaleString()} bCash**!`),
+            content: renderBoard(cards, cards.map((_, i) => i), matched, tries, bet, paid
+              ? `🏆 **Mission complete!** You found all 8 pairs in **${tries} tries** and won **₱${prize.toLocaleString()} bCash**!`
+              : `🏆 **Mission complete!** You found all 8 pairs in **${tries} tries**, but your prize of **₱${prize.toLocaleString()} bCash** could not be paid. Please contact staff.`),
             components: makeRows(gameId, true),
           });
           return;
@@ -160,14 +163,16 @@ export default {
         activeGames.delete(lockKey);
         if (reason === 'completed') return;
         if (!finished) {
+          let refunded = !charged;
           if (charged) {
             const latest = await getEconomyData(client, interaction.guildId, interaction.user.id);
             latest.wallet = Math.max(0, Number(latest.wallet) || 0) + bet;
-            await setEconomyData(client, interaction.guildId, interaction.user.id, latest);
+            refunded = await setEconomyData(client, interaction.guildId, interaction.user.id, latest);
           }
           await message.edit({
-            content: renderBoard(cards, revealed, matched, tries, bet,
-              '⌛ Game expired. Your entry fee has been refunded. Start again with `bmem :amount`.'),
+            content: renderBoard(cards, revealed, matched, tries, bet, refunded
+              ? '⌛ Game expired. Your entry fee has been refunded. Start again with `bmem :amount`.'
+              : '⌛ Game expired, but your entry fee could not be refunded. Please contact staff.'),
             components: makeRows(gameId, true),
           }).catch(() => {});
         }

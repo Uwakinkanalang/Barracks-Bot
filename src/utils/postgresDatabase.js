@@ -449,6 +449,47 @@ class PostgreSQLDatabase {
         }
     }
 
+    /**
+     * Change a stored value in one step. Everybody else who wants to change it waits until this is done, so nothing
+     * can happen in between. Only for values kept in temp_data, such as economy accounts and clans.
+     *
+     * @param {string} key
+     * @param {(value: any) => any} change  Gets the value as it is now (null when there is none) and returns the new
+     *   one. Nothing is stored when it throws or returns undefined.
+     * @returns {Promise<any>} What is stored now. Unlike set, this throws when it could not be stored.
+     */
+    async update(key, change) {
+        if (!this.isAvailable()) {
+            throw new Error('PostgreSQL not available, cannot update value');
+        }
+        const { type, fullKey } = parseKey(canonicalizeKey(key));
+        if (type !== 'temp' && !isTempBackedType(type)) {
+            throw new Error(`Cannot update ${fullKey} in one step`);
+        }
+
+        const table = pgConfig.tables.temp_data;
+        const client = await this.pool.connect();
+        try {
+            await client.query('BEGIN');
+            await client.query(`INSERT INTO ${table} (key, value) VALUES ($1, 'null'::jsonb) ON CONFLICT (key) DO NOTHING`, [fullKey]);
+            const { rows } = await client.query(`SELECT value FROM ${table} WHERE key = $1 FOR UPDATE`, [fullKey]);
+            const value = rows[0]?.value ?? null;
+            const next = change(value);
+            if (next === undefined) {
+                await client.query('ROLLBACK');
+                return value;
+            }
+            await client.query(`UPDATE ${table} SET value = $2, expires_at = NULL WHERE key = $1`, [fullKey, JSON.stringify(next)]);
+            await client.query('COMMIT');
+            return next;
+        } catch (error) {
+            await client.query('ROLLBACK').catch(() => {});
+            throw error;
+        } finally {
+            client.release();
+        }
+    }
+
     async delete(key) {
         try {
             if (!this.isAvailable()) {

@@ -33,6 +33,14 @@ class MemoryStorage {
         return true;
     }
 
+    /** Change a stored value in one step, like the PostgreSQL database does. */
+    async update(key, change) {
+        const next = change(structuredClone(this.data.get(key) ?? null));
+        if (next === undefined) return this.data.get(key) ?? null;
+        this.data.set(key, structuredClone(next));
+        return next;
+    }
+
     async delete(key) {
         this.data.delete(key);
         this.expirationTimes.delete(key);

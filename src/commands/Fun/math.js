@@ -1,5 +1,5 @@
 import { EmbedBuilder, SlashCommandBuilder, PermissionFlagsBits } from 'discord.js';
-import { getEconomyData, setEconomyData } from '../../utils/economy.js';
+import { getEconomyData, saveEconomyData } from '../../utils/economy.js';
 
 const EASY_REWARD = 50000;
 const HARD_REWARD = 100000;
@@ -154,7 +154,7 @@ export default {
                     const userData = await getEconomyData(client, interaction.guildId, message.author.id);
                     if (!userData) throw new Error('Could not load player economy data.');
                     userData.wallet = (Number(userData.wallet) || 0) + reward;
-                    await setEconomyData(client, interaction.guildId, message.author.id, userData);
+                    await saveEconomyData(client, interaction.guildId, message.author.id, userData);
 
                     const winEmbed = new EmbedBuilder()
                         .setColor(0x2ECC71)
