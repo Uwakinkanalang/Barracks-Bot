@@ -24,6 +24,7 @@ import { registerMusicControlRoutes } from './services/music/webControl.js';
 import pkg from '../package.json' with { type: 'json' };
 import { EXPECTED_SCHEMA_VERSION, EXPECTED_SCHEMA_LABEL } from './config/database/schemaVersion.js';
 import { registerDashboardRoutes } from './web/dashboard.js';
+import { registerGrandCityRoutes } from './services/grandCityWallet.js';
 
 class TitanBot extends Client {
   constructor() {
@@ -150,6 +151,16 @@ class TitanBot extends Client {
         return res.sendStatus(204);
       }
       next();
+    });
+
+    // Private wallet bridge for the Barracks: Grand City game server. Off until GRANDCITY_API_SECRET is set.
+    // It comes before the request limit below, because all players reach the bot through one game server.
+    registerGrandCityRoutes(app, {
+      client: this,
+      pool: this.db?.db?.pool,
+      guildId: () => resolveMarketplaceGuild(),
+      account: (guildId, discordId) => getEconomyData(this, guildId, discordId),
+      logger
     });
 
     const requestCounts = new Map();
