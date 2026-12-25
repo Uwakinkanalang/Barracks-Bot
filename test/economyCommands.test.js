@@ -29,11 +29,11 @@ function interaction(client, options = {}, id = KAI) {
 
 check('a payment does not arrive when the sender has already spent the money', async (client) => {
   const { default: Service } = await import('../src/services/economyService.js'); const busy = during(client, () => elsewhere(KAI, -900));
-  await assert.rejects(Service.transferMoney(busy, GUILD, KAI, NOVA, 500)); assert.equal((await account(KAI)).wallet, 100); assert.equal((await account(NOVA)).wallet, 1000);
+  await assert.rejects(Service.transferMoney(busy, GUILD, KAI, NOVA, 500), (error) => /not enough left/.test(error.userMessage)); assert.equal((await account(KAI)).wallet, 100); assert.equal((await account(NOVA)).wallet, 1000);
 });
 check('a payment that cannot arrive goes back to the sender', async (client) => {
   const { default: Service } = await import('../src/services/economyService.js'); let once = false; const broken = cannotSave(client, NOVA), db = Object.create(broken.db); db.update = async (key, change) => { if (key === accountKey(NOVA) && !once) { once = true; await elsewhere(KAI, -100); } return broken.db.update(key, change); };
-  await assert.rejects(Service.transferMoney({ ...broken, db }, GUILD, KAI, NOVA, 500)); assert.equal((await account(KAI)).wallet, 900); assert.equal((await account(NOVA)).wallet, 1000);
+  await assert.rejects(Service.transferMoney({ ...broken, db }, GUILD, KAI, NOVA, 500), (error) => /try again/.test(error.userMessage)); assert.equal((await account(KAI)).wallet, 900); assert.equal((await account(NOVA)).wallet, 1000);
 });
 check('a normal payment still works', async (client) => {
   const { default: Service } = await import('../src/services/economyService.js'); const r = await Service.transferMoney(client, GUILD, KAI, NOVA, 500); assert.equal(r.senderNewBalance, 500); assert.equal(r.receiverNewBalance, 1500); assert.equal(await wallets(), 2000);
@@ -52,6 +52,10 @@ check('a clan bank is emptied only once', async (client) => {
 check('a clan withdrawal that cannot be paid out stays in the clan bank', async (client) => {
   await clan(800); const command = await load('commands/Community/clan.js'), broken = cannotSave(client, KAI), i = interaction(broken, { subcommand: 'withdraw', amount: '300' });
   await command.execute(i, {}, broken); assert.equal(await clanBank(), 800); assert.equal((await account(KAI)).wallet, 1000); assert.doesNotMatch(i.said.join(), /✅/);
+});
+check('a clan deposit that cannot arrive goes back to the member', async (client) => {
+  await clan(800); const command = await load('commands/Community/clan.js'), db = Object.create(client.db); db.update = async (key, change) => { if (key === CLANS) throw new Error('Connection terminated unexpectedly'); return client.db.update(key, change); }; const broken = { ...client, db }, i = interaction(broken, { subcommand: 'deposit', amount: '300' });
+  await command.execute(i, {}, broken); assert.equal((await account(KAI)).wallet, 1000); assert.equal(await clanBank(), 800); assert.match(i.said[0], /everything was put back/);
 });
 check('clan deposits and withdrawals still work', async (client) => {
   await clan(100); const command = await load('commands/Community/clan.js'); let i = interaction(client, { subcommand: 'deposit', amount: '400' }); await command.execute(i, {}, client); assert.match(i.said[0], /✅ Deposited/); assert.equal(await clanBank(), 500);

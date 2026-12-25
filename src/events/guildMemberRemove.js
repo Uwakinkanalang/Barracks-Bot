@@ -1,4 +1,5 @@
 import { Events, PermissionFlagsBits } from 'discord.js';
+import { loadClans, saveClans } from '../utils/clans.js';
 import { buildMemberAnnouncementEmbed } from '../utils/announcementEmbeds.js';
 import { getWelcomeConfig, getUserApplications, deleteApplication } from '../utils/database.js';
 import { formatWelcomeMessage } from '../utils/welcome.js';
@@ -28,9 +29,8 @@ export default {
 
         // Remove departed users from any clan roster so the registry stays accurate.
         try {
-            const clanKey = `guild:${guild.id}:clans`;
-            const clans = await member.client.db.get(clanKey, []);
-            if (Array.isArray(clans)) {
+            const clans = await loadClans(member.client, guild.id);
+            if (clans.length) {
                 let changed = false;
                 for (const clan of clans) {
                     if (String(clan.leaderId || '') === user.id) {
@@ -57,7 +57,7 @@ export default {
                         }
                     }
                 }
-                if (changed) await member.client.db.set(clanKey, clans);
+                if (changed) await saveClans(member.client, guild.id, clans);
             }
         } catch (error) {
             logger.warn(`Could not remove departed member ${user.id} from clan rosters: ${error.message}`);

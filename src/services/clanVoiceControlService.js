@@ -4,6 +4,7 @@ import {
   ContainerBuilder, TextDisplayBuilder, SeparatorBuilder, SeparatorSpacingSize,
   MessageFlags
 } from 'discord.js';
+import { loadClans, saveClans } from '../utils/clans.js';
 
 const P = 'clanvoice';
 
@@ -34,9 +35,7 @@ function panelPayload() {
 }
 
 async function getClan(interaction) {
-  const storageKey = `guild:${interaction.guildId}:clans`;
-  const storedClans = await interaction.client.db.get(storageKey, []);
-  const clans = Array.isArray(storedClans) ? storedClans : [];
+  const clans = await loadClans(interaction.client, interaction.guildId);
   const clan = clans.find(c => c.status === 'approved' &&
     [String(c.leaderId || ''), String(c.viceLeaderId || '')].includes(interaction.user.id));
   if (!clan) return { error: 'Only the Clan Leader and Vice Clan Leader of an approved clan can use this panel.' };
@@ -72,9 +71,7 @@ async function getClan(interaction) {
     }
 
     clan.voiceChannelId = channel.id;
-    await interaction.client.db.set(storageKey, clans.map(entry =>
-      String(entry.id) === String(clan.id) ? clan : entry
-    ));
+    await saveClans(interaction.client, interaction.guildId, clans);
   }
 
   if (!channel?.isVoiceBased()) return { error: 'Your clan voice channel could not be found. No channel was created.' };
@@ -125,8 +122,10 @@ export async function handleClanVoiceSelect(interaction) {
     if (selected === 'lfm') {
       const enabled = !clan.lfmEnabled;
       clan.lfmEnabled = enabled;
-      const clanList = await interaction.client.db.get(`guild:${interaction.guildId}:clans`, []);
-      await interaction.client.db.set(`guild:${interaction.guildId}:clans`, (Array.isArray(clanList) ? clanList : []).map(c => c.id === clan.id ? clan : c));
+      const clanList = await loadClans(interaction.client, interaction.guildId);
+      const current = clanList.find(c => c.id === clan.id);
+      if (current) current.lfmEnabled = enabled;
+      await saveClans(interaction.client, interaction.guildId, clanList);
       await interaction.client.rest.patch(`/channels/${channel.id}/voice-status`, { body: { status: enabled ? '🔎 Looking for Members' : '' } }).catch(() => {});
       return reply(interaction, `🔎 LFM is now **${enabled ? 'ON' : 'OFF'}** for ${clan.name}.`);
     }

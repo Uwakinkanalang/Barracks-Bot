@@ -212,14 +212,13 @@ class EconomyService {
         receiverId,
         amount,
         guildId,
-        senderBefore: walletBefore,
         senderAfter: senderData.wallet,
         receiverAfter: receiverData.wallet
       });
       throw createError(
         "Failed to save transfer",
         ErrorTypes.DATABASE,
-        "Failed to process transfer. Please try again.",
+        error.userMessage || "Failed to process transfer. Please try again.",
         { senderId, receiverId, amount }
       );
     }

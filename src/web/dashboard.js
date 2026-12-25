@@ -5,6 +5,7 @@ import { getWelcomeConfig, saveWelcomeConfig, getFromDb, setInDb } from '../util
 import { getGuildConfig, updateGuildConfig } from '../services/config/guildConfig.js';
 import { getEconomyPrefix } from '../utils/database.js';
 import { getEconomyData, setEconomyData, getMaxBankCapacity } from '../utils/economy.js';
+import { loadClans, saveClans, trackClans } from '../utils/clans.js';
 import { getLevelingConfig, saveLevelingConfig } from '../services/leveling/leveling.js';
 import { getCountingGameConfig, saveCountingGameConfig } from '../services/countingGameService.js';
 import { getCommandAccessSnapshot, disableCommand, enableCommand, isProtectedCommand, isCommandEnabledInConfig } from '../services/commandAccessService.js';
@@ -1158,7 +1159,6 @@ export function registerDashboardRoutes(app, bot) {
   });
 
   // Keep dashboard-created clans in the same registry used by Discord clan commands.
-  const clanStorageKey = guildId => 'guild:' + guildId + ':clans';
   const legacyClanStorageKey = guildId => 'dashboard:clans:' + guildId;
   const registerClanAutoNick = async (guild, role, tag, format = 'TAG {username}') => {
     const key = 'guild:' + guild.id + ':autonick_roles';
@@ -1211,10 +1211,10 @@ export function registerDashboardRoutes(app, bot) {
   };
   const loadDashboardClans = async guildId => {
     const [currentStored, legacyStored] = await Promise.all([
-      getFromDb(clanStorageKey(guildId), []),
+      loadClans(bot, guildId),
       getFromDb(legacyClanStorageKey(guildId), [])
     ]);
-    const current = Array.isArray(currentStored) ? currentStored : [];
+    const current = currentStored;
     const legacy = Array.isArray(legacyStored) ? legacyStored : [];
     const merged = [...current];
     for (const oldClan of legacy) {
@@ -1230,7 +1230,9 @@ export function registerDashboardRoutes(app, bot) {
       memberIds: Array.isArray(clan.memberIds) ? clan.memberIds : [],
       joinRequests: Array.isArray(clan.joinRequests) ? clan.joinRequests : []
     }));
-    if (normalized.length) await setInDb(clanStorageKey(guildId), normalized);
+    // Saves only what was added here, and nothing at all when everything is up to date.
+    trackClans(normalized, current);
+    await saveClans(bot, guildId, normalized);
     return normalized;
   };
   app.get('/api/dashboard/clans', async (req, res) => {
@@ -1374,7 +1376,7 @@ export function registerDashboardRoutes(app, bot) {
         String(oldClan.id || oldClan.roleId) !== clanId
       );
       await Promise.all([
-        setInDb(clanStorageKey(guild.id), clans),
+        saveClans(bot, guild.id, clans),
         setInDb(legacyKey, remainingLegacyClans)
       ]);
       return res.json({
@@ -1491,7 +1493,7 @@ export function registerDashboardRoutes(app, bot) {
       }
       const updated = { ...current, name, tag, roleHex, rules, description, leaderId: effectiveLeaderId, leaderName: leader?.displayName || current.leaderName || effectiveLeaderId, viceLeaderId: effectiveViceLeaderId, viceLeaderName: viceLeader?.displayName || current.viceLeaderName || effectiveViceLeaderId, updatedAt: new Date().toISOString() };
       clans[index] = updated;
-      await setInDb(clanStorageKey(guild.id), clans);
+      await saveClans(bot, guild.id, clans);
 
       // Clan Edit changes clan metadata only. AutoNick rules stay independent
       // so staff can manually edit the clan tag in the AutoNick dashboard.
@@ -2163,7 +2165,8 @@ export function registerDashboardRoutes(app, bot) {
       await applyClanAutoNick(leader, tag, autoNickFormat);
       if (viceLeader) await applyClanAutoNick(viceLeader, tag, autoNickFormat);
       const record = { id: role.id, name, tag, roleHex, autoNickFormat, description, leaderId: leader.id, leaderName: leader.displayName, viceLeaderId: viceLeader?.id || '', viceLeaderName: viceLeader?.displayName || '', roleId: role.id, voiceChannelId: voiceChannel.id, status: 'approved', memberIds: [], joinRequests: [], createdAt: new Date().toISOString(), source: 'dashboard' };
-      await setInDb(clanStorageKey(guild.id), [...clans, record]);
+      clans.push(record);
+      await saveClans(bot, guild.id, clans);
       return res.json({ ok: true, clan: record });
     } catch (error) {
       if (voiceChannel) await voiceChannel.delete('Rollback failed clan creation').catch(() => {});

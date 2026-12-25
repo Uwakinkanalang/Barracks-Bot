@@ -1,6 +1,8 @@
 import { SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, PermissionFlagsBits, MessageFlags, ContainerBuilder, TextDisplayBuilder } from 'discord.js';
 import { getNicknamePrefix } from '../Economy/nickname.js';
 import { getEconomyData, setEconomyData } from '../../utils/economy.js';
+import { loadClans, saveClans } from '../../utils/clans.js';
+import { logger } from '../../utils/logger.js';
 
 export default {
   data: new SlashCommandBuilder()
@@ -197,9 +199,7 @@ export default {
     }
 
     if (subcommand === 'leave') {
-      const storageKey = `guild:${interaction.guildId}:clans`;
-      const clanList = await interaction.client.db.get(storageKey, []);
-      const clans = Array.isArray(clanList) ? clanList : [];
+      const clans = await loadClans(interaction.client, interaction.guildId);
       const memberships = clans.filter(entry => entry.status === 'approved' &&
         (String(entry.leaderId || '') === interaction.user.id
           ? Boolean(entry.viceLeaderId)
@@ -232,7 +232,12 @@ export default {
           if (String(clan.viceLeaderId || '') === interaction.user.id) clan.viceLeaderId = null;
         }
       }
-      await interaction.client.db.set(storageKey, clans);
+      try {
+        await saveClans(interaction.client, interaction.guildId, clans);
+      } catch (error) {
+        for (const roleId of memberships.map(clan => clan.roleId).filter(Boolean)) await member.roles.add(roleId, 'Still a member of the clan').catch(() => {});
+        throw error;
+      }
       let baseName = member.nickname || member.user.username;
       for (const clan of memberships) {
         const clanTagPrefix = `${clan.tag} `;
@@ -266,7 +271,6 @@ export default {
           .setTitle(`🏦 ${clan.name} [${clan.tag}] — Clan Bank`)
           .setDescription(`**Available Funds**\n₱${clan.bankBalance.toLocaleString()}\n\nOnly the Clan Leader and Vice Clan Leader can manage this treasury.`)
           .setFooter({ text: 'Barracks • Clan Treasury' });
-        await interaction.client.db.set(storageKey, clanList);
         return interaction.reply({ embeds: [embed], flags: MessageFlags.Ephemeral });
       }
 
@@ -359,9 +363,7 @@ export default {
     }
 
     if (['addmember', 'kick', 'members'].includes(subcommand)) {
-      const storageKey = `guild:${interaction.guildId}:clans`;
-      const clans = await interaction.client.db.get(storageKey, []);
-      const clanList = Array.isArray(clans) ? clans : [];
+      const clanList = await loadClans(interaction.client, interaction.guildId);
       const clan = clanList.find(entry =>
         entry.leaderId === interaction.user.id ||
         entry.viceLeaderId === interaction.user.id ||
@@ -431,7 +433,7 @@ export default {
           return interaction.reply({ content: `Your clan has reached its current capacity of ${Math.max(10, Number(clan.maxMembers) || 10)} members (including leadership). Purchase another Clan Member Expansion in the Clan Shop to add 10 more slots, up to 200.`, flags: MessageFlags.Ephemeral });
         }
         clan.memberIds = [...memberIds, target.id];
-        await interaction.client.db.set(storageKey, clanList);
+        await saveClans(interaction.client, interaction.guildId, clanList);
         if (clan.status === 'approved' && clan.roleId) {
           const clanRole = await interaction.guild.roles.fetch(clan.roleId).catch(() => null);
           if (clanRole) {
@@ -451,7 +453,7 @@ export default {
         });
       }
       clan.memberIds = memberIds.filter(userId => userId !== target.id);
-      await interaction.client.db.set(storageKey, clanList);
+      await saveClans(interaction.client, interaction.guildId, clanList);
       const targetMember = await interaction.guild.members.fetch(target.id).catch(() => null);
       if (targetMember && clan.roleId) {
         await targetMember.roles.remove(clan.roleId, `Removed from clan ${clan.name}`).catch(() => {});

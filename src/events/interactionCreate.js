@@ -24,6 +24,7 @@ import { getAFKKey } from '../utils/database.js';
 import { getItems as getBShopItems, getColorItems as getBShopColorItems, getBoosterColorItems as getBShopBoosterColorItems, buildColorShopPage, buildBoosterColorShopPage } from '../commands/Economy/roleshop.js';
 import { getEconomyData, getMaxBankCapacity, setEconomyData, removeMoney, addMoney } from '../utils/economy.js';
 import { oneAtATime } from '../utils/oneAtATime.js';
+import { loadClans, saveClans } from '../utils/clans.js';
 import { getClanShopItems, buildClanShopPage } from '../commands/Economy/clanshop.js';
 import { getCalendarEvents, buildCalendarPayload, parseCalendarMonth, formatCalendarEvent } from '../services/calendarService.js';
 
@@ -953,9 +954,8 @@ export default {
             }
             await interaction.deferReply({ flags: MessageFlags.Ephemeral });
             if (roleId === 'member-expansion') {
-              const clanKey = 'guild:' + guildId + ':clans';
-              const storedClans = await interaction.client.db.get(clanKey, []);
-              const clanList = Array.isArray(storedClans) ? storedClans : [];
+              const clansGuildId = guildId;
+              const clanList = await loadClans(interaction.client, clansGuildId);
               const clan = clanList.find(entry => entry.status === 'approved' &&
                 [String(entry.leaderId || ''), String(entry.viceLeaderId || '')].includes(interaction.user.id));
               if (!clan) {
@@ -983,9 +983,14 @@ export default {
               clan.maxMembers = nextLimit;
               clan.memberExpansionPurchasedAt = Date.now();
               clan.memberExpansionPurchasedBy = interaction.user.id;
-              await interaction.client.db.set(clanKey, clanList);
+              try {
+                await saveClans(interaction.client, clansGuildId, clanList);
+              } catch (error) {
+                await addMoney(interaction.client, guildId, interaction.user.id, price, 'wallet');
+                throw error;
+              }
               const updated = await getEconomyData(interaction.client, guildId, interaction.user.id);
-              await interaction.editReply('Clan **' + clan.name + ' [' + clan.tag + ']** has been expanded!\nNew capacity: **' + nextLimit + ' members** (including leadership).\nPaid: **' + price.toLocaleString() + ' bCash**\nRemaining wallet: **' + (Number(updated?.wallet) || 0).toLocaleString() + ' bCash**.');
+              await interaction.editReply('Clan **' + clan.name + ' [' + clan.tag + ']** has been expanded!\nNew capacity: **' + clan.maxMembers + ' members** (including leadership).\nPaid: **' + price.toLocaleString() + ' bCash**\nRemaining wallet: **' + (Number(updated?.wallet) || 0).toLocaleString() + ' bCash**.');
               return;
             }
             const items = await getClanShopItems(interaction.client, guildId);
@@ -1115,9 +1120,8 @@ export default {
 
 
           if (interaction.customId === 'clan:leave:open') {
-            const storageKey = `guild:${interaction.guildId}:clans`;
-            const clans = await interaction.client.db.get(storageKey, []);
-            const clanList = Array.isArray(clans) ? clans : [];
+            const clansGuildId = interaction.guildId;
+            const clanList = await loadClans(interaction.client, clansGuildId);
             const clan = clanList.find(entry => entry.status === 'approved' &&
               [entry.leaderId, entry.viceLeaderId, ...(Array.isArray(entry.memberIds) ? entry.memberIds : [])].includes(interaction.user.id));
             if (!clan) {
@@ -1152,9 +1156,8 @@ export default {
               return;
             }
             if (action === 'confirm') {
-              const storageKey = `guild:${interaction.guildId}:clans`;
-              const clans = await interaction.client.db.get(storageKey, []);
-              const clanList = Array.isArray(clans) ? clans : [];
+              const clansGuildId = interaction.guildId;
+              const clanList = await loadClans(interaction.client, clansGuildId);
               const memberships = clanList.filter(entry => entry.status === 'approved' &&
                 (String(entry.leaderId || '') === interaction.user.id
                   ? Boolean(entry.viceLeaderId)
@@ -1191,7 +1194,12 @@ export default {
                   if (String(clan.viceLeaderId || '') === interaction.user.id) clan.viceLeaderId = null;
                 }
               }
-              await interaction.client.db.set(storageKey, clanList);
+              try {
+                await saveClans(interaction.client, clansGuildId, clanList);
+              } catch (error) {
+                for (const roleId of memberships.map(clan => clan.roleId).filter(Boolean)) await member.roles.add(roleId, 'Still a member of the clan').catch(() => {});
+                throw error;
+              }
               await applyHighestPriorityAutoNick(member).catch(error => {
                 logger.warn(`Could not apply highest-priority AutoNick for ${member.id} after leaving clan: ${error.message}`);
               });
@@ -1287,9 +1295,8 @@ export default {
               await interaction.reply({ content: 'The server for this application could not be found.', flags: MessageFlags.Ephemeral });
               return;
             }
-            const storageKey = `guild:${guildId}:clans`;
-            const clans = await interaction.client.db.get(storageKey, []);
-            const clanList = Array.isArray(clans) ? clans : [];
+            const clansGuildId = guildId;
+            const clanList = await loadClans(interaction.client, clansGuildId);
             const clan = clanList.find(entry => entry.status === 'approved' &&
               (Array.isArray(entry.joinRequests) ? entry.joinRequests : []).some(request => request.requestId === requestId && request.status === 'pending'));
             if (!clan) {
@@ -1310,7 +1317,7 @@ export default {
                 requests[requestIndex].reviewedBy = interaction.user.id;
                 requests[requestIndex].reviewedAt = new Date().toISOString();
                 clan.joinRequests = requests;
-                await interaction.client.db.set(storageKey, clanList);
+                await saveClans(interaction.client, clansGuildId, clanList);
                 await interaction.update({ content: 'Applicant is no longer a member of this server. Application closed.', embeds: [], components: [] });
                 return;
               }
@@ -1343,7 +1350,13 @@ export default {
               requests[requestIndex].reviewedBy = interaction.user.id;
               requests[requestIndex].reviewedAt = new Date().toISOString();
               clan.joinRequests = requests;
-              await interaction.client.db.set(storageKey, clanList);
+              try {
+                await saveClans(interaction.client, clansGuildId, clanList);
+              } catch (error) {
+                await applicant.roles.remove(role, 'Could not be added to the clan').catch(() => {});
+                await applyHighestPriorityAutoNick(applicant).catch(() => {});
+                throw error;
+              }
               await applicant.send(`✅ Your application to join **${clan.name} [${clan.tag}]** was accepted. Welcome to the clan!`).catch(() => {});
               await interaction.update({ content: `✅ Application accepted. <@${applicantId}> has been added to **${clan.name} [${clan.tag}]**.`, embeds: [], components: [] });
               return;
@@ -1353,7 +1366,7 @@ export default {
               requests[requestIndex].reviewedBy = interaction.user.id;
               requests[requestIndex].reviewedAt = new Date().toISOString();
               clan.joinRequests = requests;
-              await interaction.client.db.set(storageKey, clanList);
+              await saveClans(interaction.client, clansGuildId, clanList);
               if (applicant) await applicant.send(`❌ Your application to join **${clan.name} [${clan.tag}]** was declined by the clan leadership.`).catch(() => {});
               await interaction.update({ content: `❌ Application from <@${applicantId}> declined by <@${interaction.user.id}>.`, embeds: [], components: [] });
               return;
@@ -1375,9 +1388,8 @@ export default {
               return;
             }
             const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = await import('discord.js');
-            const storageKey = `guild:${interaction.guildId}:clans`;
-            const clans = await interaction.client.db.get(storageKey, []);
-            const clanList = Array.isArray(clans) ? clans : [];
+            const clansGuildId = interaction.guildId;
+            const clanList = await loadClans(interaction.client, clansGuildId);
             const clanIndex = clanList.findIndex(entry => entry.id === clanId);
             if (clanIndex < 0 || clanList[clanIndex].status !== 'pending') {
               await interaction.reply({
@@ -1430,7 +1442,7 @@ export default {
                 reviewedClan.status = 'approved';
                 reviewedClan.reviewedBy = interaction.user.id;
                 reviewedClan.reviewedAt = new Date().toISOString();
-                await interaction.client.db.set(storageKey, clanList);
+                await saveClans(interaction.client, clansGuildId, clanList);
 
                 const assignmentErrors = [];
                 for (const [memberId, label] of [
@@ -1480,7 +1492,7 @@ export default {
                     });
                   }
                   reviewedClan.voiceChannelId = clanVoiceChannel.id;
-                  await interaction.client.db.set(storageKey, clanList);
+                  await saveClans(interaction.client, clansGuildId, clanList);
                 } catch (voiceError) {
                   voiceChannelWarning = `The clan was approved, but I could not create its voice channel: ${voiceError.message}. Check the category and my Manage Channels permission.`;
                   logger.error('Failed to create voice channel for approved clan:', {
@@ -1531,6 +1543,8 @@ export default {
             }
             if (decision === 'reject') {
               const refundAmount = Number(reviewedClan.creationFeePaid) || 0;
+              clanList.splice(clanIndex, 1);
+              await saveClans(interaction.client, clansGuildId, clanList);
               if (refundAmount > 0) {
                 try {
                   await addMoney(
@@ -1541,6 +1555,8 @@ export default {
                     'wallet'
                   );
                 } catch (error) {
+                  clanList.push(reviewedClan);
+                  await saveClans(interaction.client, clansGuildId, clanList);
                   logger.error('Failed to refund rejected clan creation fee:', {
                     error: error.message,
                     guildId: interaction.guildId,
@@ -1556,8 +1572,6 @@ export default {
                 }
               }
 
-              clanList.splice(clanIndex, 1);
-              await interaction.client.db.set(storageKey, clanList);
               const updated = EmbedBuilder.from(interaction.message.embeds[0] || {})
                 .setColor(0xED4245)
                 .addFields({
@@ -1598,9 +1612,8 @@ export default {
             }
 
             if (action === 'confirm') {
-              const storageKey = `guild:${interaction.guildId}:clans`;
-              const clans = await interaction.client.db.get(storageKey, []);
-              const clanList = Array.isArray(clans) ? clans : [];
+              const clansGuildId = interaction.guildId;
+              const clanList = await loadClans(interaction.client, clansGuildId);
               const clanIndex = clanList.findIndex(entry => entry.leaderId === interaction.user.id);
 
               if (clanIndex === -1) {
@@ -1613,6 +1626,9 @@ export default {
               }
 
               const [removedClan] = clanList.splice(clanIndex, 1);
+
+              // Save the registry first so the nickname resolver no longer selects this clan tag.
+              await saveClans(interaction.client, clansGuildId, clanList);
               // Remove the deleted clan role from AutoNick so /autonick list has no stale entry.
               const autoNickKey = `guild:${interaction.guildId}:autonick_roles`;
               const autoNickEntries = await interaction.client.db.get(autoNickKey, []);
@@ -1621,9 +1637,6 @@ export default {
                 (Array.isArray(autoNickEntries) ? autoNickEntries : [])
                   .filter(entry => String(entry.roleId) !== String(removedClan.roleId || '')),
               );
-              // Save the registry first so the nickname resolver no longer selects this clan tag.
-              await interaction.client.db.set(storageKey, clanList);
-
               // Remove the clan role and clan tag from every member, while restoring
               // any applicable department or highest-rank nickname prefix.
               if (removedClan.roleId) {
@@ -1775,9 +1788,8 @@ export default {
             return;
           }
           if (interaction.customId === 'clan:leader:transfer:select') {
-            const storageKey = `guild:${interaction.guildId}:clans`;
-            const clans = await interaction.client.db.get(storageKey, []);
-            const clanList = Array.isArray(clans) ? clans : [];
+            const clansGuildId = interaction.guildId;
+            const clanList = await loadClans(interaction.client, clansGuildId);
             const clan = clanList.find(entry => entry.status === 'approved' && String(entry.leaderId || '') === interaction.user.id);
             const targetId = String(interaction.values[0] || '');
             if (!clan) {
@@ -1799,7 +1811,7 @@ export default {
             if (!clan.memberIds.includes(formerLeaderId)) clan.memberIds.push(formerLeaderId);
             clan.leaderId = targetId;
             // The former leader becomes a regular member; the Vice Leader remains unchanged.
-            await interaction.client.db.set(storageKey, clanList);
+            await saveClans(interaction.client, clansGuildId, clanList);
             await interaction.update({ content: `👑 Leadership of **${clan.name} [${clan.tag}]** has been transferred to <@${targetId}>. <@${formerLeaderId}> is now a regular clan member.`, components: [], embeds: [], allowedMentions: { users: [targetId, formerLeaderId] } });
             return;
           }
@@ -1825,9 +1837,8 @@ export default {
           }
           if (interaction.customId === 'clan:join:select') {
             const clanId = interaction.values[0];
-            const storageKey = `guild:${interaction.guildId}:clans`;
-            const clans = await interaction.client.db.get(storageKey, []);
-            const clanList = Array.isArray(clans) ? clans : [];
+            const clansGuildId = interaction.guildId;
+            const clanList = await loadClans(interaction.client, clansGuildId);
             const clan = clanList.find(entry => entry.id === clanId && entry.status === 'approved' && entry.roleId);
             if (!clan) {
               await interaction.reply({ content: 'That clan is no longer available. Please reopen the panel.', flags: MessageFlags.Ephemeral });
@@ -1849,7 +1860,7 @@ export default {
               // Repair stale roster/vice-leader records left behind by an older leave flow.
               clan.memberIds = (Array.isArray(clan.memberIds) ? clan.memberIds : []).filter(id => String(id) !== interaction.user.id);
               if (String(clan.viceLeaderId || '') === interaction.user.id) clan.viceLeaderId = null;
-              await interaction.client.db.set(storageKey, clanList);
+              await saveClans(interaction.client, clansGuildId, clanList);
             }
             const currentClan = clanList.find(entry => entry.status === 'approved' &&
               [entry.leaderId, entry.viceLeaderId, ...(entry.memberIds || [])].includes(interaction.user.id));
@@ -1865,7 +1876,7 @@ export default {
             }
             const requestId = `jr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
             clan.joinRequests.push({ requestId, userId: interaction.user.id, status: 'pending', appliedAt: new Date().toISOString() });
-            await interaction.client.db.set(storageKey, clanList);
+            await saveClans(interaction.client, clansGuildId, clanList);
             const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = await import('discord.js');
             const requestEmbed = new EmbedBuilder()
               .setColor(Number.parseInt((clan.roleHex || '#5865F2').slice(1), 16))
@@ -1889,7 +1900,7 @@ export default {
             }));
             if (!deliveries.some(Boolean)) {
               clan.joinRequests = clan.joinRequests.filter(request => request.userId !== interaction.user.id);
-              await interaction.client.db.set(storageKey, clanList);
+              await saveClans(interaction.client, clansGuildId, clanList);
               await interaction.reply({ content: 'I could not deliver the application to either clan leader. Please ask them to enable DMs and try again.', flags: MessageFlags.Ephemeral });
               return;
             }
@@ -2008,9 +2019,8 @@ export default {
               await interaction.reply({ content: 'Enter a valid member mention or Discord user ID.', flags: MessageFlags.Ephemeral });
               return;
             }
-            const storageKey = 'guild:' + interaction.guildId + ':clans';
-            const clanData = await interaction.client.db.get(storageKey, []);
-            const clanList = Array.isArray(clanData) ? clanData : [];
+            const clansGuildId = interaction.guildId;
+            const clanList = await loadClans(interaction.client, clansGuildId);
             const clan = clanList.find(entry => entry.status === 'approved' &&
               [String(entry.leaderId || ''), String(entry.viceLeaderId || '')].includes(interaction.user.id));
             if (!clan) {
@@ -2045,11 +2055,18 @@ export default {
                 const role = await interaction.guild.roles.fetch(clan.roleId).catch(() => null);
                 if (role) await targetMember.roles.add(role, 'Added to clan ' + clan.name);
               }
+              const oldNickname = targetMember.nickname;
               const currentName = targetMember.nickname || targetMember.user.username;
               const prefix = await getNicknamePrefix(targetMember, interaction.client, interaction.guildId);
               await targetMember.setNickname((prefix + clan.tag + ' ' + currentName).slice(0, 32), 'Added to clan ' + clan.name).catch(() => {});
               clan.memberIds = [...members, targetId];
-              await interaction.client.db.set(storageKey, clanList);
+              try {
+                await saveClans(interaction.client, clansGuildId, clanList);
+              } catch (error) {
+                if (clan.roleId) await targetMember.roles.remove(clan.roleId, 'Could not be added to the clan').catch(() => {});
+                await targetMember.setNickname(oldNickname, 'Could not be added to the clan').catch(() => {});
+                throw error;
+              }
               await interaction.reply({ content: '✅ <@' + targetId + '> has joined **' + clan.name + ' [' + clan.tag + ']**. Their clan role and nickname tag have been applied.', allowedMentions: { users: [targetId] }, flags: MessageFlags.Ephemeral });
               return;
             }
@@ -2061,7 +2078,12 @@ export default {
               await targetMember.roles.remove(clan.roleId, 'Removed from clan ' + clan.name);
             }
             clan.memberIds = members.filter(id => id !== targetId);
-            await interaction.client.db.set(storageKey, clanList);
+            try {
+              await saveClans(interaction.client, clansGuildId, clanList);
+            } catch (error) {
+              if (clan.roleId) await targetMember.roles.add(clan.roleId, 'Still a member of the clan').catch(() => {});
+              throw error;
+            }
             const currentName = targetMember.nickname || targetMember.user.username;
             const tagPrefix = clan.tag + ' ';
             const baseName = currentName.startsWith(tagPrefix) ? currentName.slice(tagPrefix.length).trim() : currentName;
@@ -2111,9 +2133,8 @@ export default {
               return;
             }
 
-            const storageKey = `guild:${interaction.guildId}:clans`;
-            const clans = await interaction.client.db.get(storageKey, []);
-            const clanList = Array.isArray(clans) ? clans : [];
+            const clansGuildId = interaction.guildId;
+            const clanList = await loadClans(interaction.client, clansGuildId);
             const duplicate = clanList.find(clan => String(clan.tag || '').normalize('NFC').toLocaleUpperCase() === tag.toLocaleUpperCase() || clan.name?.toLowerCase() === name.toLowerCase());
             if (duplicate) {
               await interaction.reply({ content: 'A clan with that name or tag already exists in this server. Please choose another.', flags: MessageFlags.Ephemeral });
@@ -2156,7 +2177,12 @@ export default {
               createdAt: new Date().toISOString(),
             };
             clanList.push(clan);
-            await interaction.client.db.set(storageKey, clanList);
+            try {
+              await saveClans(interaction.client, clansGuildId, clanList);
+            } catch (error) {
+              await addMoney(interaction.client, interaction.guildId, interaction.user.id, clanCreationFee, 'wallet');
+              throw error;
+            }
 
             const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = await import('discord.js');
             const logChannelId = await interaction.client.db.get(`guild:${interaction.guildId}:clan_log_channel`, null);
