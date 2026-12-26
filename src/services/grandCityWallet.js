@@ -54,10 +54,11 @@ export function registerGrandCityRoutes(app, { client, pool, guildId, account, c
     const expected = secret(), supplied = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
     return expected.length >= SHORTEST_SECRET && timingSafeEqual(digest(expected), digest(supplied));
   };
-  /** Throws when Discord does not answer, so that a member is never mistaken for a stranger. */
-  const isMember = async (guild, discordId) => {
-    try { const member = await client.guilds.cache.get(guild).members.fetch(discordId); return !!member && !member.user.bot; } catch (error) { if (NOT_A_MEMBER.has(Number(error?.code))) return false; throw error; }
+  /** The member, or null for strangers and bots. Throws when Discord does not answer, so that a member is never mistaken for a stranger. */
+  const memberOf = async (guild, discordId) => {
+    try { const member = await client.guilds.cache.get(guild).members.fetch(discordId); return member && !member.user.bot ? member : null; } catch (error) { if (NOT_A_MEMBER.has(Number(error?.code))) return null; throw error; }
   };
+  const isMember = async (guild, discordId) => !!await memberOf(guild, discordId);
   /** Everything about one member waits in line behind this lock, repeated requests included. Answers what is stored right now. */
   const hold = async (db, guild, discordId, loaded) => {
     await db.query('INSERT INTO guilds (id, created_at) VALUES ($1, NOW()) ON CONFLICT (id) DO NOTHING', [guild]);
@@ -91,13 +92,15 @@ export function registerGrandCityRoutes(app, { client, pool, guildId, account, c
     if (!/^\d{17,20}$/.test(discordId)) return res.status(400).json({ error: 'Invalid Discord user ID' });
     if (!guild || !await ready) return res.status(503).json({ error: 'bCash is not available right now' });
     try {
-      if (!await isMember(guild, discordId)) return res.status(403).json({ error: 'Barracks members only' });
+      const member = await memberOf(guild, discordId);
+      if (!member) return res.status(403).json({ error: 'Barracks members only' });
       // Loading an account never fails out loud: without its database it answers with a starting balance. So the
       // stored balance is read here, where a failure is noticed.
       const loaded = await account(guild, discordId), stored = await pool.query("SELECT value->>'wallet' AS wallet, value->>'bank' AS bank FROM temp_data WHERE key = $1", [accountKey(discordId)]);
       const wallet = Number(stored.rows[0]?.wallet ?? loaded?.wallet), bank = usable(stored.rows[0] ? stored.rows[0].bank : loaded?.bank);
       if (!whole(wallet)) throw new Error('the stored balance is not a whole number');
-      return res.json({ discordId, wallet, bank, bankMax: capacity(loaded) });
+      // Members play under the name they have in this server, which carries their clan tag.
+      return res.json({ discordId, name: String(member.displayName || ''), wallet, bank, bankMax: capacity(loaded) });
     } catch (error) { return away(res, 'Balance lookup', error); }
   });
 

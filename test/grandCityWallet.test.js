@@ -30,8 +30,8 @@ async function bot(options = {}) {
     query(text, values) { if (this.broken) return Promise.reject(new Error('database is away')); return db.query(text, values); },
     async connect() { if (this.broken) throw new Error('database is away'); const before = turn; let done; turn = new Promise((r) => (done = r)); await before; return { query: (text, values) => db.query(text, values), release: done }; },
   };
-  const discord = { away: false };
-  const members = { fetch: async (id) => { if (discord.away) throw Object.assign(new Error('Discord is away'), { code: 500 }); if (id === STRANGER) throw Object.assign(new Error('Unknown Member'), { code: 10007 }); return { user: { id, bot: id === ROBOT } }; } };
+  const discord = { away: false, nick: '🐈‍⬛ BRK Kai' };
+  const members = { fetch: async (id) => { if (discord.away) throw Object.assign(new Error('Discord is away'), { code: 500 }); if (id === STRANGER) throw Object.assign(new Error('Unknown Member'), { code: 10007 }); return { displayName: discord.nick, user: { id, bot: id === ROBOT } }; } };
   const app = express();
   const ready = registerGrandCityRoutes(app, {
     client: { guilds: { cache: new Map([[GUILD, { members }]]) } }, pool, secret: () => options.secret ?? SECRET, guildId: () => GUILD, logger: { error() {} },
@@ -51,6 +51,9 @@ const check = (name, run, options) => test(name, { skip: !PGlite && 'needs @elec
 
 check('tells the game what a member has', async (b) => {
   const r = await b.call(KAI); assert.equal(r.status, 200); assert.equal(r.wallet, 50000);
+});
+check('tells the game the name a member has in the server, clan tag included', async (b) => {
+  assert.equal((await b.call(KAI)).name, '🐈‍⬛ BRK Kai'); b.discord.nick = 'NEW Kai'; assert.equal((await b.call(KAI)).name, 'NEW Kai');
 });
 check('only answers with the right secret', async (b) => {
   assert.equal((await b.call(KAI, null, 'wrong')).status, 401);
