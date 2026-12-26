@@ -37,6 +37,7 @@ async function bot(options = {}) {
     client: { guilds: { cache: new Map([[GUILD, { members }]]) } }, pool, secret: () => options.secret ?? SECRET, guildId: () => GUILD, logger: { error() {} },
     // What the bot does today: it answers with a starting balance when its database is away.
     account: async (_guild, id) => (await pool.query('SELECT value FROM temp_data WHERE key=$1', ['global:economy:' + id]).catch(() => null))?.rows[0]?.value || { wallet: 0, bank: 0 },
+    capacity: (loaded) => 10000 + (loaded.level || 0) * 1000,
   });
   await ready;
   const server = await new Promise((r) => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
@@ -112,4 +113,40 @@ check('only completes transfers that another member really sent', async (b) => {
 check('counts correctly when many changes arrive at the same moment', async (b) => {
   await Promise.all(Array.from({ length: 30 }, () => b.move(KAI, -100, 'purchase'))); assert.equal(await b.balance(KAI), 47000);
   const all = await Promise.all(Array.from({ length: 12 }, () => b.move(KAI, 1000, 'deposit'))); assert.equal(all.filter((r) => r.status === 200).length, 10); assert.equal(await b.balance(KAI), 57000);
+});
+
+const bank = (b, who, amount, id = `gc:${who}:bank${Math.random().toString(36).slice(2, 12)}`) => fetch(b.base.replace('wallet/', 'bank'), { method: 'POST', headers: { authorization: `Bearer ${SECRET}`, 'content-type': 'application/json' }, body: JSON.stringify({ discordId: who, requestId: id, amount }) }).then(async (r) => ({ status: r.status, ...(await r.json().catch(() => ({}))) }));
+const stored = async (who) => { const v = (await db.query('SELECT value FROM temp_data WHERE key=$1', ['global:economy:' + who])).rows[0].value, e = (await db.query('SELECT balance, bank, data FROM economy WHERE user_id=$1', [who])).rows[0]; assert.equal(Number(e.balance), v.wallet); assert.equal(Number(e.data.wallet), v.wallet); return v; };
+
+check('tells the game what is in the bank and how much fits', async (b) => {
+  const r = await b.call(KAI); assert.equal(r.bank, 700); assert.equal(r.bankMax, 14000);
+});
+check('moves bCash into the bank and back, and creates none', async (b) => {
+  assert.deepEqual(await bank(b, KAI, 5000), { status: 200, wallet: 45000, bank: 5700, bankMax: 14000, duplicate: false });
+  assert.deepEqual(await bank(b, KAI, -1700), { status: 200, wallet: 46700, bank: 4000, bankMax: 14000, duplicate: false });
+  const v = await stored(KAI); assert.equal(v.wallet, 46700); assert.equal(v.bank, 4000); assert.deepEqual(v.inventory, { rod: 1 });
+});
+check('refuses more than there is, more than fits, and nonsense', async (b) => {
+  const full = await bank(b, KAI, 13301); assert.equal(full.status, 409); assert.equal(full.full, true); assert.equal(full.bank, 700);
+  assert.equal((await bank(b, KAI, -701)).status, 409); assert.equal((await bank(b, NOVA, 101)).status, 409);
+  for (const n of [0, 1.5, '5', null, 1e12]) assert.equal((await bank(b, KAI, n)).status, 400, String(n));
+  assert.equal((await bank(b, KAI, 5, 'gc:' + NOVA + ':12345678')).status, 400); assert.equal((await bank(b, STRANGER, 5)).status, 403);
+  assert.equal((await b.call(KAI)).wallet, 50000);
+});
+check('moves it once, however often it is asked for', async (b) => {
+  const id = 'gc:' + KAI + ':same-bank-move', all = await Promise.all([1, 2, 3].map(() => bank(b, KAI, 1000, id)));
+  assert.deepEqual(all.map((r) => [r.wallet, r.bank]), [[49000, 1700], [49000, 1700], [49000, 1700]]);
+  assert.equal((await bank(b, KAI, 2000, id)).status, 409);
+});
+check('does not count bank moves as earnings', async (b) => {
+  await bank(b, KAI, 9000); for (let i = 0; i < 3; i++) { await bank(b, KAI, -3000); }
+  assert.equal((await b.move(KAI, LIMIT.hour, 'deposit')).status, 200); assert.equal((await b.move(KAI, 1, 'deposit')).status, 409);
+});
+check('pays with the bank card only when asked to, and only for what the wallet lacks', async (b) => {
+  await db.query("UPDATE temp_data SET value = '{\"wallet\": 300, \"bank\": 900}' WHERE key = $1", ['global:economy:' + KAI]);
+  const pay = (delta, card) => b.call('transaction', { discordId: KAI, requestId: 'gc:' + KAI + ':card' + delta + card, delta, reason: 'purchase', card, note: 'Test' });
+  assert.equal((await pay(-500)).status, 409); assert.equal((await pay(-1201, true)).status, 409);
+  const r = await pay(-500, true); assert.deepEqual([r.wallet, r.bank], [0, 700]); const v = await stored(KAI); assert.deepEqual([v.wallet, v.bank], [0, 700]);
+  assert.deepEqual(await pay(-500, true).then((q) => [q.wallet, q.bank, q.duplicate]), [0, 700, true]);
+  assert.equal((await b.call('transaction', { discordId: KAI, requestId: 'gc:' + KAI + ':wire0001', delta: -100, reason: 'transfer_out', card: true })).status, 409);
 });

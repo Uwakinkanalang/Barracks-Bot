@@ -7,7 +7,7 @@ import { timingSafeEqual, randomInt as cryptoRandomInt } from 'node:crypto';
 
 import config from './config/application.js';
 import { initializeDatabase } from './utils/database.js';
-import { getEconomyData } from './utils/economy.js';
+import { getEconomyData, getMaxBankCapacity } from './utils/economy.js';
 import { getGuildConfig } from './services/config/guildConfig.js';
 import { getServerCounters, saveServerCounters, updateCounter } from './services/serverstatsService.js';
 import { logger, startupLog, shutdownLog } from './utils/logger.js';
@@ -161,6 +161,7 @@ class TitanBot extends Client {
       pool: this.db?.db?.pool,
       guildId: () => resolveMarketplaceGuild(),
       account: (guildId, discordId) => getEconomyData(this, guildId, discordId),
+      capacity: getMaxBankCapacity,
       wager: (req, res) => settleWager(req, res),
       logger
     });
