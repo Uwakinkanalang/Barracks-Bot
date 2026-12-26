@@ -24,11 +24,12 @@ const accountKey = (discordId) => 'global:economy:' + discordId;
  * @param {object} bot.pool        The bot's PostgreSQL pool.
  * @param {() => string} bot.guildId  The Barracks server, or null while it is not available.
  * @param {(guildId: string, discordId: string) => Promise<object>} bot.account  Loads a member's economy account, creating it if needed.
+ * @param {(req: object, res: object) => Promise<void>} [bot.wager]  Settles a bet. Its limits are its own: what the dice give does not count as playing.
  * @param {{ error: Function }} bot.logger
  * @param {() => string} [bot.secret]
  * @returns {Promise<boolean>} Whether the ledger is ready.
  */
-export function registerGrandCityRoutes(app, { client, pool, guildId, account, logger, secret = () => process.env.GRANDCITY_API_SECRET || '' }) {
+export function registerGrandCityRoutes(app, { client, pool, guildId, account, wager, logger, secret = () => process.env.GRANDCITY_API_SECRET || '' }) {
   const ready = !pool ? Promise.resolve(false) : pool.query(`
     CREATE TABLE IF NOT EXISTS grandcity_wallet_transactions (
       request_id VARCHAR(128) PRIMARY KEY,
@@ -132,6 +133,14 @@ export function registerGrandCityRoutes(app, { client, pool, guildId, account, l
       await db?.query('ROLLBACK').catch(() => {});
       return away(res, 'Transaction', error);
     } finally { db?.release(); }
+  });
+  // The machines in the arcade. The bot rolls, so neither the game nor its server can choose a result.
+  if (wager) app.post('/internal/grandcity/wager', (req, res) => {
+    const { discordId, requestId, game, action, bet, choice, betType, number, tile, roundId } = req.body || {};
+    if (!/^\d{17,20}$/.test(String(discordId || ''))) return res.status(400).json({ error: 'Invalid Discord user ID' });
+    if (!String(requestId || '').startsWith(`gc:${discordId}:`)) return res.status(400).json({ error: 'Invalid request ID' });
+    req.body = { userId: String(discordId), requestId, game, action, bet, choice, betType, number, tile, roundId };
+    return wager(req, res);
   });
   return ready;
 }

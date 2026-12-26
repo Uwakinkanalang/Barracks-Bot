@@ -15,7 +15,7 @@
     "restore:db": "node scripts/restore.js",
     "backup:drill": "node scripts/restore-drill.js",
     "test:bingo": "node --test test/barracksBingo.test.js",
-    "test:grandcity": "node --test test/grandCityWallet.test.js",
+    "test:grandcity": "node --test test/grandCityWallet.test.js test/wagers.test.js",
     "test:economy": "node --test test/economySaves.test.js test/economyCommands.test.js"
   },
   "dependencies": {
