@@ -150,3 +150,10 @@ check('pays with the bank card only when asked to, and only for what the wallet 
   assert.deepEqual(await pay(-500, true).then((q) => [q.wallet, q.bank, q.duplicate]), [0, 700, true]);
   assert.equal((await b.call('transaction', { discordId: KAI, requestId: 'gc:' + KAI + ':wire0001', delta: -100, reason: 'transfer_out', card: true })).status, 409);
 });
+check('an odd bank balance never gets in the way of the wallet', async (b) => {
+  for (const [odd, shown] of [['700.75', 700], ['-5', 0], ['null', 0], ['"many"', 0]]) {
+    await db.query('UPDATE temp_data SET value = jsonb_set(value, \'{bank}\', $2::jsonb) WHERE key = $1', ['global:economy:' + KAI, odd]);
+    assert.equal((await b.call(KAI)).bank, shown); const had = await b.balance(KAI); assert.equal((await b.move(KAI, -10, 'purchase')).wallet, had - 10);
+    assert.equal(JSON.stringify((await db.query('SELECT value FROM temp_data WHERE key=$1', ['global:economy:' + KAI])).rows[0].value.bank), odd);
+  }
+});

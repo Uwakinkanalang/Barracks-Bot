@@ -15,6 +15,8 @@ const SHORTEST_SECRET = 24;
 const NOT_A_MEMBER = new Set([10007, 10013]);
 
 const whole = (n) => Number.isSafeInteger(n) && n >= 0;
+/** What can be used of a bank balance. Odd values, from long ago or by hand, must not get in the way of the wallet. */
+const usable = (n) => Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.floor(Number(n) || 0)));
 const digest = (text) => createHash('sha256').update(text).digest();
 const accountKey = (discordId) => 'global:economy:' + discordId;
 
@@ -60,20 +62,24 @@ export function registerGrandCityRoutes(app, { client, pool, guildId, account, c
   const hold = async (db, guild, discordId, loaded) => {
     await db.query('INSERT INTO guilds (id, created_at) VALUES ($1, NOW()) ON CONFLICT (id) DO NOTHING', [guild]);
     await db.query('INSERT INTO users (id, created_at) VALUES ($1, NOW()) ON CONFLICT (id) DO NOTHING', [discordId]);
-    await db.query('INSERT INTO economy (guild_id, user_id, balance, bank, data, updated_at) VALUES ($1, $2, $3, $4, $5::jsonb, NOW()) ON CONFLICT (guild_id, user_id) DO NOTHING', [guild, discordId, Number(loaded?.wallet) || 0, Number(loaded?.bank) || 0, JSON.stringify(loaded || {})]);
+    await db.query('INSERT INTO economy (guild_id, user_id, balance, bank, data, updated_at) VALUES ($1, $2, $3, $4, $5::jsonb, NOW()) ON CONFLICT (guild_id, user_id) DO NOTHING', [guild, discordId, Number(loaded?.wallet) || 0, usable(loaded?.bank), JSON.stringify(loaded || {})]);
     const economy = await db.query('SELECT data, balance FROM economy WHERE guild_id = $1 AND user_id = $2 FOR UPDATE', [guild, discordId]);
 
     const key = accountKey(discordId);
     await db.query('INSERT INTO temp_data (key, value, expires_at) VALUES ($1, $2::jsonb, NULL) ON CONFLICT (key) DO NOTHING', [key, JSON.stringify(economy.rows[0].data || {})]);
     const stored = await db.query('SELECT value FROM temp_data WHERE key = $1 FOR UPDATE', [key]);
-    const wallet = Number(stored.rows[0].value?.wallet ?? economy.rows[0].balance), bank = Number(stored.rows[0].value?.bank ?? 0);
-    if (!whole(wallet) || !whole(bank)) throw new Error('the stored balance is not a whole number');
+    const wallet = Number(stored.rows[0].value?.wallet ?? economy.rows[0].balance), bank = usable(stored.rows[0].value?.bank);
+    if (!whole(wallet)) throw new Error('the stored balance is not a whole number');
     return { key, wallet, bank };
   };
-  const keep = async (db, guild, discordId, key, wallet, bank, line) => {
-    const money = "'{}'::jsonb), '{wallet}', to_jsonb(W::bigint), true), '{bank}', to_jsonb(B::bigint), true)";
-    await db.query(`UPDATE economy SET balance = $3, bank = $4, data = jsonb_set(jsonb_set(COALESCE(data, ${money.replace('W', '$3').replace('B', '$4')}, updated_at = NOW() WHERE guild_id = $1 AND user_id = $2`, [guild, discordId, wallet, bank]);
-    await db.query(`UPDATE temp_data SET value = jsonb_set(jsonb_set(COALESCE(value, ${money.replace('W', '$2').replace('B', '$3')}, expires_at = NULL WHERE key = $1`, [key, wallet, bank]);
+  /** The bank is only written when it changed. */
+  const keep = async (db, guild, discordId, { key, bank: was }, wallet, bank, line) => {
+    await db.query("UPDATE economy SET balance = $3, data = jsonb_set(COALESCE(data, '{}'::jsonb), '{wallet}', to_jsonb($3::bigint), true), updated_at = NOW() WHERE guild_id = $1 AND user_id = $2", [guild, discordId, wallet]);
+    await db.query("UPDATE temp_data SET value = jsonb_set(COALESCE(value, '{}'::jsonb), '{wallet}', to_jsonb($2::bigint), true), expires_at = NULL WHERE key = $1", [key, wallet]);
+    if (bank !== was) {
+      await db.query("UPDATE economy SET bank = $3, data = jsonb_set(data, '{bank}', to_jsonb($3::bigint), true) WHERE guild_id = $1 AND user_id = $2", [guild, discordId, bank]);
+      await db.query("UPDATE temp_data SET value = jsonb_set(value, '{bank}', to_jsonb($2::bigint), true) WHERE key = $1", [key, bank]);
+    }
     await db.query('INSERT INTO grandcity_wallet_transactions (request_id, guild_id, discord_id, delta, reason, note, wallet_after, bank_after) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)', [line.requestId, guild, discordId, line.delta, line.reason, line.note, wallet, bank]);
   };
   const away = (res, what, error) => { logger.error(`[GRANDCITY_WALLET] ${what} failed:`, error.message); return res.status(503).json({ error: 'bCash is not available right now' }); };
@@ -89,8 +95,8 @@ export function registerGrandCityRoutes(app, { client, pool, guildId, account, c
       // Loading an account never fails out loud: without its database it answers with a starting balance. So the
       // stored balance is read here, where a failure is noticed.
       const loaded = await account(guild, discordId), stored = await pool.query("SELECT value->>'wallet' AS wallet, value->>'bank' AS bank FROM temp_data WHERE key = $1", [accountKey(discordId)]);
-      const wallet = Number(stored.rows[0]?.wallet ?? loaded?.wallet), bank = Number((stored.rows[0] ? stored.rows[0].bank : loaded?.bank) ?? 0);
-      if (!whole(wallet) || !whole(bank)) throw new Error('the stored balance is not a whole number');
+      const wallet = Number(stored.rows[0]?.wallet ?? loaded?.wallet), bank = usable(stored.rows[0] ? stored.rows[0].bank : loaded?.bank);
+      if (!whole(wallet)) throw new Error('the stored balance is not a whole number');
       return res.json({ discordId, wallet, bank, bankMax: capacity(loaded) });
     } catch (error) { return away(res, 'Balance lookup', error); }
   });
@@ -139,7 +145,7 @@ export function registerGrandCityRoutes(app, { client, pool, guildId, account, c
         if (!sent.rows.length) return await refuse({ error: 'Nobody sent that', wallet });
       }
 
-      await keep(db, guild, discordId, has.key, next, left, { requestId, delta, reason, note });
+      await keep(db, guild, discordId, has, next, left, { requestId, delta, reason, note });
       await db.query('COMMIT');
       return res.json({ wallet: next, bank: left, bankMax, duplicate: false });
     } catch (error) {
@@ -162,7 +168,7 @@ export function registerGrandCityRoutes(app, { client, pool, guildId, account, c
       db = await pool.connect();
       await db.query('BEGIN');
       const refuse = async (body) => { await db.query('ROLLBACK'); return res.status(409).json(body); };
-      const { key, wallet, bank } = await hold(db, guild, discordId, loaded);
+      const has = await hold(db, guild, discordId, loaded), { wallet, bank } = has;
       const prior = await db.query('SELECT discord_id, delta, reason FROM grandcity_wallet_transactions WHERE request_id = $1', [requestId]);
       if (prior.rows.length) {
         const [had] = prior.rows;
@@ -172,7 +178,7 @@ export function registerGrandCityRoutes(app, { client, pool, guildId, account, c
       }
       if (wallet - amount < 0 || bank + amount < 0) return await refuse({ error: 'Insufficient bCash', wallet, bank, bankMax });
       if (amount > 0 && bank + amount > bankMax) return await refuse({ error: 'The bank is full', full: true, wallet, bank, bankMax });
-      await keep(db, guild, discordId, key, wallet - amount, bank + amount, { requestId, delta, reason, note: '' });
+      await keep(db, guild, discordId, has, wallet - amount, bank + amount, { requestId, delta, reason, note: '' });
       await db.query('COMMIT');
       return res.json({ wallet: wallet - amount, bank: bank + amount, bankMax, duplicate: false });
     } catch (error) {

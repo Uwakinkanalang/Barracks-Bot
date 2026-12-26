@@ -181,7 +181,7 @@ export function createWagerHandler({ discord, database, guild, account: load, re
         await client.query('INSERT INTO users (id, created_at) VALUES ($1, NOW()) ON CONFLICT (id) DO NOTHING', [userId]);
         await client.query(
           'INSERT INTO economy (guild_id,user_id,balance,bank,data,updated_at) VALUES ($1,$2,$3,$4,$5::jsonb,NOW()) ON CONFLICT (guild_id,user_id) DO NOTHING',
-          [guildId,userId,Number(account.wallet),Number(account.bank)||0,JSON.stringify(account)]
+          [guildId,userId,Number(account.wallet),Math.floor(Number(account.bank)||0),JSON.stringify(account)]
         );
       }
       const economyRow = await client.query('SELECT data,balance FROM economy WHERE guild_id=$1 AND user_id=$2 FOR UPDATE',[guildId,userId]);
