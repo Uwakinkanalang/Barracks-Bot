@@ -14,11 +14,10 @@ export function initializeMusic(client) {
     }
 
     client.riffy = new Riffy(client, lavalinkConfig.nodes, {
+        // Route Riffy's voice-state requests through the shard that owns the guild.
         send: (payload) => {
             const guildId = payload.d?.guild_id;
-            if (!guildId) {
-                return;
-            }
+            if (!guildId) return;
 
             const guild = client.guilds.cache.get(guildId);
             if (guild?.shard) {
@@ -28,28 +27,41 @@ export function initializeMusic(client) {
 
             const shardCount = client.ws.shards.size || 1;
             const shardId = Number((BigInt(guildId) >> 22n) % BigInt(shardCount));
-            client.ws.shards.get(shardId)?.send(payload);
+            const shard = client.ws.shards.get(shardId);
+            if (shard) {
+                shard.send(payload);
+            } else {
+                logger.error(`Could not route Discord voice payload for guild ${guildId}; shard ${shardId} was not found.`);
+            }
         },
         defaultSearchPlatform: lavalinkConfig.defaultSearchPlatform,
         restVersion: lavalinkConfig.restVersion,
-        bypassChecks: {
-            nodeFetchInfo: true,
-        },
+        bypassChecks: { nodeFetchInfo: true },
     });
 
     setupPlayerHandler(client);
 
-    client.on('raw', (packet) => {
-        if (
-            ![
-                GatewayDispatchEvents.VoiceStateUpdate,
-                GatewayDispatchEvents.VoiceServerUpdate,
-            ].includes(packet.t)
-        ) {
-            return;
-        }
-        client.riffy.updateVoiceState(packet);
-    });
+    // discord.js v14 emits raw gateway dispatches on client.ws, not client.on('raw').
+    // Riffy expects the complete { t, d } packet.
+    for (const eventName of [
+        GatewayDispatchEvents.VoiceStateUpdate,
+        GatewayDispatchEvents.VoiceServerUpdate,
+    ]) {
+        client.ws.on(eventName, (data, shardId) => {
+            const packet = { t: eventName, d: data };
+            const guildId = data?.guild_id;
+
+            if (!guildId) {
+                logger.warn(`Received Discord ${eventName} without a guild_id on shard ${shardId}; voice packet was not forwarded.`);
+                return;
+            }
+
+            logger.info(`Forwarding Discord ${eventName} for guild ${guildId} from shard ${shardId} to Riffy.`);
+            Promise.resolve(client.riffy.updateVoiceState(packet)).catch((error) => {
+                logger.error(`Failed to forward Discord ${eventName} for guild ${guildId} to Riffy:`, error);
+            });
+        });
+    }
 
     client.riffy.on('playerError', (player, error) => {
         logger.error(`Music player error in guild ${player.guildId}:`, error);
