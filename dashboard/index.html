@@ -1804,7 +1804,7 @@ $('giveawayReload').addEventListener('click',()=>{const list=$('giveawayItems');
   </form>
 </div>
 <script>
-const API_BASE = 'https://barracks-bot-production-97626ceb.up.railway.app';
+const API_BASE = ''; // Use this dashboard's own origin so migrated deployments call their own API.
 const TOKEN_KEY = 'barracks_dashboard_access';
 const loginScreen = document.getElementById('loginScreen');
 function showLogin(){document.body.classList.add('auth-locked');loginScreen.style.display='grid';}
